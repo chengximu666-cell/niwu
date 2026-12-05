@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拟晤 Mock-Mate · AI 模拟面试系统</title>
+<link rel="icon" href="assets/logo_mark.png">
+<style>
+  :root{
+    --bg:#F8FAFC; --nav:#FFFFFF; --main:#0F172A; --sub:#64748B; --border:#E2E8F0;
+    --accent:#E6612A; --yellow:#F7C242; --green:#1C5A50; --blue:#3B82F6; --soft:#F1F5F9;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{background:var(--bg);color:var(--main);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;}
+  body{display:flex;justify-content:center;padding:0 0 40px;}
+  #scaler{width:1280px;transform-origin:top center;}
+  .shell{width:1280px;min-height:850px;background:var(--bg);position:relative;overflow:hidden;}
+
+  /* ---------- 顶部导航 ---------- */
+  .navbar{height:80px;background:var(--nav);border-bottom:1px solid var(--border);
+    display:flex;align-items:center;justify-content:space-between;padding:0 60px;}
+  .navbar .logo{height:38px;display:block;}
+  .nav-links{display:flex;align-items:center;gap:34px;}
+  .nav-links a{font-size:13px;font-weight:700;color:var(--sub);text-decoration:none;
+    padding:6px;transition:color .18s ease;cursor:pointer;}
+  .nav-links a:hover{color:var(--main);}
+  .cta{display:flex;align-items:center;gap:10px;cursor:pointer;padding:6px;}
+  .cta span{font-size:12px;font-weight:700;color:var(--sub);}
+  .cta svg{stroke:var(--main);}
+
+  /* ---------- 首页主体 ---------- */
+  .home{display:flex;align-items:center;justify-content:center;gap:60px;height:680px;}
+  .left{width:380px;height:650px;padding:40px 0 0 20px;display:flex;flex-direction:column;}
+  .eyebrow{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--sub);}
+  .dot{width:12px;height:12px;border-radius:50%;background:var(--yellow);flex:none;}
+  .hero-title{font-size:80px;font-weight:900;line-height:1.06;letter-spacing:-2px;margin-top:20px;}
+  .hero-sub{font-size:16px;color:var(--sub);line-height:1.65;margin-top:20px;}
+  .left .illus{width:280px;margin-top:auto;display:block;}
+  .rating{display:flex;align-items:center;gap:15px;padding-bottom:30px;margin-top:20px;}
+  .stars{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:700;}
+  .avatar{width:32px;height:32px;border-radius:50%;background:var(--border);display:grid;place-items:center;flex:none;}
+  .rating small{font-size:10px;color:var(--sub);line-height:1.3;}
+
+  .right{width:640px;height:650px;display:flex;flex-direction:column;justify-content:center;gap:30px;}
+  .cards{display:flex;flex-direction:column;gap:20px;}
+  .mode-card{width:640px;height:150px;background:var(--nav);border:1px solid var(--border);border-radius:20px;
+    display:flex;overflow:hidden;cursor:pointer;transition:border-color .2s ease,box-shadow .2s ease;
+    box-shadow:0 8px 15px rgba(0,0,0,.04);}
+  .mode-card:hover{box-shadow:0 12px 24px rgba(0,0,0,.08);}
+  .mode-card .body{width:480px;padding:20px 30px;display:flex;flex-direction:column;gap:5px;}
+  .mode-card .head{display:flex;align-items:center;gap:15px;}
+  .mode-card .idx{font-size:24px;font-weight:900;}
+  .mode-card .name{font-size:24px;font-weight:700;}
+  .mode-card .desc{font-size:13px;color:var(--sub);}
+  .mode-card .go{margin-top:auto;font-size:14px;font-weight:700;}
+  .mode-card .art{width:160px;height:150px;display:grid;place-items:center;flex:none;}
+
+  .threshold{width:640px;background:var(--nav);border:1px solid var(--border);border-radius:16px;
+    padding:10px 30px;box-shadow:0 4px 10px rgba(0,0,0,.03);}
+  .threshold p{font-size:12px;color:var(--sub);margin-bottom:2px;}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer;}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--border);}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:var(--accent);margin-top:-6px;box-shadow:0 0 0 4px rgba(230,97,42,.15);}
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--border);}
+  input[type=range]::-moz-range-thumb{width:16px;height:16px;border:none;border-radius:50%;background:var(--accent);}
+
+  /* ---------- 右侧悬浮栏 ---------- */
+  .sidebar{width:70px;height:550px;margin-top:40px;margin-right:20px;background:var(--nav);border-radius:35px;
+    padding:24px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    box-shadow:0 4px 15px rgba(0,0,0,.05);}
+  .sb-item{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;}
+  .sb-btn{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;background:var(--soft);
+    transition:transform .16s ease,background .16s ease;}
+  .sb-item:hover .sb-btn{transform:translateY(-1px);}
+  .sb-item.on .sb-btn{background:var(--accent);}
+  .sb-label{font-size:10px;color:var(--sub);}
+  .sb-item.on .sb-label{color:var(--main);font-weight:700;}
+  .sb-sep{width:30px;height:1px;background:var(--border);margin:6px 0;}
+  .sb-fill{flex:1;}
+
+  /* ---------- 选岗内页 ---------- */
+  .page-header{height:76px;background:var(--nav);border-bottom:1px solid var(--border);
+    display:flex;align-items:center;padding:0 60px;position:relative;}
+  .page-header h2{position:absolute;left:0;right:0;text-align:center;font-size:22px;font-weight:700;pointer-events:none;}
+  .back{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;cursor:pointer;
+    background:transparent;border:none;transition:background .16s;z-index:2;}
+  .back:hover{background:var(--soft);}
+  .pick{padding:40px 0 60px;display:flex;justify-content:center;}
+  .pick-inner{width:1068px;}
+  .steps{display:flex;align-items:center;gap:10px;margin:8px 0 20px;}
+  .step{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#94A3B8;}
+  .step .ball{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;}
+  .step.done{color:var(--sub);} .step.done .ball{background:var(--green);color:#fff;}
+  .step.now{color:var(--main);} .step.now .ball{background:var(--yellow);color:#000;font-weight:900;}
+  .step.todo .ball{border:1.5px solid #CBD5E1;color:#94A3B8;font-weight:700;}
+  .step-line{width:36px;height:2px;border-radius:1px;background:var(--border);}
+  .pick-head{display:flex;align-items:flex-end;justify-content:space-between;margin:20px 0 28px;}
+  .pick-head h1{font-size:40px;font-weight:900;letter-spacing:-1px;}
+  .pick-head p{font-size:15px;color:var(--sub);margin-top:6px;}
+  .pick-head img{height:130px;}
+  .grid{display:grid;grid-template-columns:repeat(3,340px);gap:24px;}
+  .grid-card{width:340px;height:170px;background:var(--nav);border:1px solid var(--border);border-radius:22px;
+    padding:26px;display:flex;flex-direction:column;cursor:pointer;transition:border-color .2s,box-shadow .2s;
+    box-shadow:0 4px 15px rgba(0,0,0,.03);}
+  .grid-card:hover{box-shadow:0 10px 22px rgba(0,0,0,.08);}
+  .grid-card .badge{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;
+    font-size:20px;font-weight:900;}
+  .grid-card .foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .grid-card .foot span{font-size:20px;font-weight:700;}
+  .grid-card .arrow{width:32px;height:32px;border-radius:16px;background:var(--soft);display:grid;place-items:center;
+    transition:background .2s,color .2s;flex:none;}
+  .grid-card:hover .arrow{background:var(--accent);}
+
+  .hidden{display:none !important;}
+  .fade{animation:fade .28s ease;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+</style>
+</head>
+<body>
+<div id="scaler">
+
+  <!-- ================= 首页 ================= -->
+  <div class="shell" id="view-home">
+    <header class="navbar">
+      <img class="logo" src="assets/logo.png" alt="拟晤 Mock-Mate">
+      <nav class="nav-links">
+        <a data-mode="full">全真模拟</a>
+        <a data-mode="specialized">专项训练</a>
+        <a data-mode="career">职业探索</a>
+      </nav>
+      <div class="cta" data-mode="full">
+        <span>立即体验</span>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle><polyline points="12 8 16 12 12 16"></polyline><line x1="8" y1="12" x2="16" y2="12"></line>
+        </svg>
+      </div>
+    </header>
+
+    <div class="home">
+      <section class="left">
+        <div class="eyebrow"><i class="dot"></i>你的专属 AI 面试指南</div>
+        <h1 class="hero-title">模拟<br>面试</h1>
+        <p class="hero-sub">开启你的专属 AI 面试训练<br>解锁职场自信与卓越表现</p>
+        <img class="illus" src="assets/1.png" alt="面试训练插画">
+        <div class="rating">
+          <div class="stars">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="#F7C242"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8-6.1-3.4-6.1 3.4 1.4-6.8L2.2 9.1l6.9-.8z"/></svg>
+            5.0
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <div class="avatar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 12 0v1"/></svg>
+            </div>
+            <small>高评分<br>AI 反馈</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="right">
+        <div class="cards">
+          <article class="mode-card" data-mode="full" style="--c:var(--yellow)">
+            <div class="body">
+              <div class="head"><span class="idx" style="color:var(--yellow)">01</span><span class="name">全真模拟</span></div>
+              <div class="desc">完整 8 阶段沉浸式面试</div>
+              <div class="go">进入模式 →</div>
+            </div>
+            <div class="art" style="background:var(--yellow)">
+              <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round">
+                <rect x="3" y="3" width="18" height="14" rx="2"/><path d="M7 21l3-4h4l3 4"/><line x1="7" y1="7" x2="17" y2="7"/><line x1="7" y1="11" x2="13" y2="11"/>
+              </svg>
+            </div>
+          </article>
+
+          <article class="mode-card" data-mode="specialized">
+            <div class="body">
+              <div class="head"><span class="idx" style="color:var(--green)">02</span><span class="name">专项训练</span></div>
+              <div class="desc">特定薄弱环节单点突破</div>
+              <div class="go">进入模式 →</div>
+            </div>
+            <div class="art" style="background:var(--green)">
+              <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6">
+                <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6" fill="#fff"/>
+              </svg>
+            </div>
+          </article>
+
+          <article class="mode-card" data-mode="explore">
+            <div class="body">
+              <div class="head"><span class="idx" style="color:var(--blue)">03</span><span class="name">职业探索</span></div>
+              <div class="desc">不知道适合什么岗位？测测你的匹配度</div>
+              <div class="go">进入模式 →</div>
+            </div>
+            <div class="art" style="background:var(--blue)">
+              <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>
+              </svg>
+            </div>
+          </article>
+        </div>
+
+        <div class="threshold">
+          <p id="th-text">低于 60 分记入错题本</p>
+          <input id="th" type="range" min="0" max="100" step="10" value="60">
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <div class="sb-item on">
+          <div class="sb-btn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round">
+              <path d="M4 5a2 2 0 0 1 2-2h6v18H6a2 2 0 0 1-2-2z"/><path d="M20 5a2 2 0 0 0-2-2h-6v18h6a2 2 0 0 0 2-2z"/>
+            </svg>
+          </div>
+          <div class="sb-label">错题本</div>
+        </div>
+        <div class="sb-item on">
+          <div class="sb-btn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round">
+              <path d="M3 17l5-6 4 4 5-7 4 5"/><line x1="3" y1="21" x2="21" y2="21"/>
+            </svg>
+          </div>
+          <div class="sb-label">分析报告</div>
+        </div>
+        <div class="sb-sep"></div>
+        <div class="sb-item">
+          <div class="sb-btn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round">
+              <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+              <line x1="8.6" y1="10.5" x2="15.4" y2="6.5"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/>
+            </svg>
+          </div>
+          <div class="sb-label">分享</div>
+        </div>
+        <div class="sb-item">
+          <div class="sb-btn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round">
+              <path d="M12 20s-7-4.6-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.4-7 9-7 9z"/>
+            </svg>
+          </div>
+          <div class="sb-label">收藏</div>
+        </div>
+        <div class="sb-fill"></div>
+        <div class="sb-item">
+          <div class="sb-btn" style="background:var(--main)">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="#fff"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ================= 三级选岗页 ================= -->
+  <div class="shell hidden" id="view-pick">
+    <div class="page-header">
+      <button class="back" id="back">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>
+        </svg>
+      </button>
+      <h2 id="pick-title">选择方向</h2>
+    </div>
+
+    <div class="pick">
+      <div class="pick-inner">
+        <div class="steps">
+          <div class="step now"><span class="ball">1</span>选择方向</div>
+          <div class="step-line"></div>
+          <div class="step todo"><span class="ball">2</span>选择赛道</div>
+          <div class="step-line"></div>
+          <div class="step todo"><span class="ball">3</span>选择职位</div>
+        </div>
+
+        <div class="pick-head">
+          <div>
+            <h1 id="pick-h1">选择方向</h1>
+            <p id="pick-sub">全真模拟 · 先确定你的求职大方向</p>
+          </div>
+          <img src="assets/2.png" alt="选岗插画">
+        </div>
+
+        <div class="grid" id="pick-grid"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  /* 自适应缩放：以 1280 设计稿为基准等比缩小 */
+  function fit(){
+    const s = Math.min(1, (window.innerWidth - 24) / 1280);
+    const el = document.getElementById('scaler');
+    el.style.transform = 'scale(' + s + ')';
+    el.style.height = (el.getBoundingClientRect().height * s) + 'px';
+    el.style.marginBottom = '-' + (el.getBoundingClientRect().height * (1 - s)) + 'px';
+  }
+  window.addEventListener('resize', fit);
+
+  /* 错题本阈值 */
+  const th = document.getElementById('th'), thText = document.getElementById('th-text');
+  th.addEventListener('input', () => { thText.textContent = '低于 ' + th.value + ' 分记入错题本'; });
+
+  const DIRECTIONS = ['运营与市场类', '技术研发类', '产品与设计类', '金融与通用职能类'];
+  const MODE_NAME = { full: '全真模拟', specialized: '专项训练', explore: '职业探索', career: '职业探索' };
+  const COLOR = { full: 'var(--yellow)', specialized: 'var(--green)', explore: 'var(--blue)', career: 'var(--blue)' };
+
+  const home = document.getElementById('view-home');
+  const pick = document.getElementById('view-pick');
+  const grid = document.getElementById('pick-grid');
+
+  function openPick(mode){
+    const key = MODE_NAME[mode] ? mode : 'full';
+    const c = COLOR[key] || 'var(--yellow)';
+    const fg = key === 'full' ? '#000' : '#fff';
+
+    document.getElementById('pick-title').textContent = '选择方向';
+    document.getElementById('pick-h1').textContent = '选择方向';
+    document.getElementById('pick-sub').textContent = MODE_NAME[key] + ' · 先确定你的求职大方向';
+
+    grid.innerHTML = DIRECTIONS.map((d, i) => `
+      <div class="grid-card">
+        <div class="badge" style="background:${c};color:${fg}">${String(i + 1).padStart(2, '0')}</div>
+        <div class="foot">
+          <span>${d}</span>
+          <div class="arrow">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
+            </svg>
+          </div>
+        </div>
+      </div>`).join('');
+
+    grid.querySelectorAll('.grid-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const name = card.querySelector('span').textContent;
+        document.getElementById('pick-title').textContent = '选择赛道';
+        document.getElementById('pick-h1').textContent = name;
+        document.getElementById('pick-sub').textContent = MODE_NAME[key] + ' · ' + name + ' 下的二级赛道（静态演示）';
+      });
+    });
+
+    home.classList.add('hidden');
+    pick.classList.remove('hidden');
+    pick.classList.add('fade');
+    fit();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  document.querySelectorAll('[data-mode]').forEach(el => {
+    el.addEventListener('click', () => openPick(el.dataset.mode));
+  });
+
+  document.getElementById('back').addEventListener('click', () => {
+    pick.classList.add('hidden');
+    home.classList.remove('hidden');
+    home.classList.add('fade');
+    fit();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  fit();
+</script>
+</body>
+</html>
