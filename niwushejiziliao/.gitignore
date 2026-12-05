@@ -1,0 +1,15 @@
+# Python 虚拟环境
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# 本地语义模型：390MB，超过 GitHub 单文件 100MB 限制
+# 缺失时 evaluator 自动降级为字面相似度打分，不影响主流程
+model/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

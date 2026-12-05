@@ -1,0 +1,468 @@
+# app.py
+import flet as ft
+from src.interview.selection import get_directions, get_tracks, get_positions, JobSelection
+from src.interview.controller import InterviewController
+from src.interview.career_controller import CareerExplorerController
+from src.interview.evaluator import run_evaluation
+from src.interview.report import generate_html_report
+from src.wrong_book import save_threshold, get_threshold
+import threading
+import traceback
+
+COLOR_BG = "#F8FAFC"           
+COLOR_NAV = "#FFFFFF"          
+COLOR_TEXT_MAIN = "#0F172A"    
+COLOR_TEXT_SUB = "#64748B"     
+COLOR_BORDER = "#E2E8F0"       
+COLOR_ACCENT = "#E6612A"       
+
+CARD_YELLOW = "#F7C242"        
+CARD_GREEN = "#1C5A50"         
+CARD_BLUE = "#3B82F6"          
+
+STAGES = [
+    "自我介绍", "自我认知问题", "STAR经历深挖题", "岗位行业认知题", 
+    "专业实操题", "职业规划&稳定性题", "压力思辨题", "候选人反问环节"
+]
+
+def main(page: ft.Page):
+    page.title = "AI 模拟面试系统"
+    page.theme_mode = ft.ThemeMode.LIGHT
+    page.bgcolor = COLOR_BG
+    page.window_width = 1280
+    page.window_height = 850
+    page.padding = 0
+
+    direction, track, position = None, None, None
+    controller = None
+    career_controller = None
+
+    def render_home():
+        current_threshold = get_threshold()
+        
+        def on_threshold_change(e):
+            val = int(e.control.value)
+            threshold_text.value = f"低于 {val} 分记入错题本"
+            save_threshold(val)
+            page.update()
+
+        threshold_text = ft.Text(f"低于 {current_threshold} 分记入错题本", size=12, color=COLOR_TEXT_SUB)
+        threshold_slider = ft.Slider(min=0, max=100, divisions=10, value=current_threshold, active_color=COLOR_ACCENT, on_change=on_threshold_change)
+
+        navbar = ft.Container(
+            content=ft.Row([
+                ft.Row([
+                    ft.Icon(ft.icons.HEXAGON_OUTLINED, color=CARD_YELLOW, size=28),
+                    ft.Text("MOCK MATE", size=20, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN),
+                ], spacing=10),
+                ft.Row([
+                    ft.Text("面试", size=12, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_SUB),
+                    ft.Text("AI 引擎", size=12, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_SUB),
+                    ft.Text("分析报告", size=12, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_SUB),
+                ], spacing=40),
+                ft.Row([
+                    ft.Text("立即体验", size=12, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_SUB),
+                    ft.IconButton(ft.icons.ARROW_CIRCLE_DOWN, icon_color=COLOR_TEXT_MAIN, icon_size=24)
+                ], spacing=10)
+            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            padding=ft.padding.symmetric(horizontal=60, vertical=20), bgcolor=COLOR_NAV, border=ft.border.only(bottom=ft.BorderSide(1, COLOR_BORDER)), width=1280, height=80
+        )
+
+        left_panel = ft.Container(
+            width=380, height=650, padding=ft.padding.only(left=20, top=40),
+            content=ft.Column([
+                ft.Row([ft.Icon(ft.icons.CIRCLE, color=CARD_YELLOW, size=12), ft.Text("你的专属 AI 面试指南", size=14, color=COLOR_TEXT_SUB)]),
+                ft.Container(height=20),
+                ft.Text("模拟\n面试", size=80, weight=ft.FontWeight.W_900, color=COLOR_TEXT_MAIN),
+                ft.Container(height=20),
+                ft.Text("开启你的专属 AI 面试训练\n解锁职场自信与卓越表现", size=16, color=COLOR_TEXT_SUB),
+                ft.Container(expand=True), 
+                ft.Image(src="1.png", width=280, fit=ft.ImageFit.CONTAIN),
+                ft.Container(height=20),
+                ft.Container(content=ft.Row([ft.Row([ft.Icon(ft.icons.STAR, color=CARD_YELLOW, size=16), ft.Text("5.0", size=14, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN)], spacing=4), ft.Container(width=15), ft.Row([ft.CircleAvatar(radius=16, bgcolor="#E2E8F0", content=ft.Icon(ft.icons.PERSON, size=16, color=COLOR_TEXT_SUB)), ft.Text("高评分\nAI 反馈", size=10, color=COLOR_TEXT_SUB)])]), padding=ft.padding.only(bottom=30))
+            ])
+        )
+
+        w_card = 640
+        h_card = 150 
+        w_img = 160
+
+        def make_horizontal_card(idx, title, desc, color, icon, on_click):
+            def on_hover(e): 
+                e.control.border = ft.border.all(2, color) if e.data == "true" else ft.border.all(1, COLOR_BORDER)
+                e.control.update()
+            return ft.Container(
+                content=ft.Row([
+                    ft.Container(
+                        content=ft.Column([
+                            ft.Row([ft.Text(idx, size=24, weight=ft.FontWeight.W_900, color=color), ft.Text(title, size=24, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN)], spacing=15, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                            ft.Text(desc, size=13, color=COLOR_TEXT_SUB), 
+                            ft.Container(expand=True),
+                            ft.Row([ft.Text("进入模式 →", size=14, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN)])
+                        ], spacing=5),
+                        width=w_card - w_img, padding=ft.padding.symmetric(horizontal=30, vertical=20)
+                    ),
+                    ft.Container(content=ft.Icon(icon, size=60, color="#FFF"), bgcolor=color, width=w_img, height=h_card, alignment=ft.alignment.center)
+                ], spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                bgcolor=COLOR_NAV, width=w_card, height=h_card, border_radius=20, border=ft.border.all(1, COLOR_BORDER), 
+                clip_behavior=ft.ClipBehavior.HARD_EDGE, on_click=on_click, ink=True, on_hover=on_hover, 
+                shadow=ft.BoxShadow(spread_radius=1, blur_radius=15, color=ft.colors.with_opacity(0.04, ft.colors.BLACK), offset=ft.Offset(0, 8))
+            )
+
+        card_full = make_horizontal_card("01", "全真模拟", "完整8阶段沉浸式面试", CARD_YELLOW, ft.icons.SPEAKER_NOTES_ROUNDED, lambda e: render_step_1("full"))
+        card_special = make_horizontal_card("02", "专项训练", "特定薄弱环节单点突破", CARD_GREEN, ft.icons.TRACK_CHANGES, lambda e: render_step_1("specialized"))
+        card_explore = make_horizontal_card("03", "职业探索", "不知道适合什么岗位？测测你的匹配度", CARD_BLUE, ft.icons.EXPLORE, lambda e: start_career_explore())
+
+        cards_col = ft.Column([card_full, card_special, card_explore], spacing=20, alignment=ft.MainAxisAlignment.CENTER)
+
+        threshold_container = ft.Container(
+            content=ft.Column([threshold_text, threshold_slider], spacing=0), 
+            padding=ft.padding.symmetric(horizontal=30, vertical=10), 
+            bgcolor=COLOR_NAV, border_radius=16, border=ft.border.all(1, COLOR_BORDER), 
+            width=w_card, 
+            shadow=ft.BoxShadow(spread_radius=1, blur_radius=10, color=ft.colors.with_opacity(0.03, ft.colors.BLACK), offset=ft.Offset(0, 4))
+        )
+
+        right_grid = ft.Column([cards_col, threshold_container], spacing=30, width=w_card, height=650, alignment=ft.MainAxisAlignment.CENTER)
+
+        sidebar = ft.Container(
+            content=ft.Column([
+                ft.IconButton(ft.icons.IOS_SHARE, icon_color=COLOR_TEXT_MAIN, bgcolor="#F1F5F9", icon_size=20), ft.Text("分享", size=10, color=COLOR_TEXT_SUB), ft.Container(height=5),
+                ft.IconButton(ft.icons.FAVORITE_BORDER, icon_color=COLOR_TEXT_MAIN, bgcolor="#F1F5F9", icon_size=20), ft.Text("收藏", size=10, color=COLOR_TEXT_SUB), ft.Container(height=5),
+                ft.IconButton(ft.icons.MAP, icon_color=COLOR_TEXT_MAIN, bgcolor="#F1F5F9", icon_size=20), ft.Text("地图", size=10, color=COLOR_TEXT_SUB),
+                ft.Container(expand=True), ft.IconButton(ft.icons.APPS, icon_color="#FFF", bgcolor=COLOR_ACCENT, icon_size=24)
+            ], alignment=ft.MainAxisAlignment.CENTER, horizontal_alignment=ft.CrossAxisAlignment.CENTER), 
+            width=70, height=550, margin=ft.margin.only(top=40, right=20), 
+            bgcolor=COLOR_NAV, border_radius=35, 
+            shadow=ft.BoxShadow(spread_radius=1, blur_radius=15, color=ft.colors.with_opacity(0.05, ft.colors.BLACK), offset=ft.Offset(0, 4))
+        )
+
+        main_layout = ft.Row([left_panel, right_grid, sidebar], width=1280, height=680, alignment=ft.MainAxisAlignment.CENTER, spacing=60)
+
+        page.controls.clear()
+        page.add(ft.Column([navbar, main_layout], spacing=0, width=1280, height=850))
+        page.update()
+
+    def render_top_bar(title, back_action=None):
+        return ft.Container(content=ft.Row([ft.IconButton(ft.icons.ARROW_BACK, icon_color=COLOR_TEXT_MAIN, on_click=back_action) if back_action else ft.Container(width=48), ft.Text(title, size=24, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN), ft.Container(width=48)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN), padding=ft.padding.symmetric(horizontal=80, vertical=30), bgcolor=COLOR_NAV, border=ft.border.only(bottom=ft.BorderSide(1, COLOR_BORDER)), width=1280)
+
+    def create_grid_card(title, index_str, color, on_click):
+        def on_hover(e): e.control.border = ft.border.all(2, color) if e.data == "true" else ft.border.all(1, COLOR_BORDER); e.control.update()
+        text_color = "#000000" if color == CARD_YELLOW else "#FFFFFF"
+        return ft.Container(content=ft.Column([ft.Container(content=ft.Text(index_str, size=24, weight=ft.FontWeight.W_900, color=text_color), bgcolor=color, width=56, height=56, border_radius=16, alignment=ft.alignment.center), ft.Container(height=10), ft.Text(title, size=22, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN), ft.Container(expand=True), ft.Row([ft.Text("选择", size=13, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_SUB), ft.Icon(ft.icons.ARROW_FORWARD, color=COLOR_TEXT_SUB, size=16)])]), bgcolor=COLOR_NAV, width=360, height=220, padding=30, border_radius=24, border=ft.border.all(1, COLOR_BORDER), on_click=on_click, ink=True, on_hover=on_hover, shadow=ft.BoxShadow(spread_radius=1, blur_radius=15, color=ft.colors.with_opacity(0.03, ft.colors.BLACK), offset=ft.Offset(0, 4)))
+
+    def render_grid_page(title, items, color, back_action, on_click_action, bg_img):
+        cards = [create_grid_card(item, f"{i+1:02d}", color, lambda e, val=item: on_click_action(val)) for i, item in enumerate(items)]
+        rows = []
+        for i in range(0, len(cards), 3):
+            chunk = cards[i:i+3]
+            while len(chunk) < 3: chunk.append(ft.Container(width=360, height=220))
+            rows.append(ft.Row(chunk, spacing=30, alignment=ft.MainAxisAlignment.CENTER))
+        page.controls.clear()
+        page.add(ft.Column([render_top_bar(title, back_action=back_action), ft.Container(content=ft.Column(controls=rows, spacing=30, scroll=ft.ScrollMode.AUTO, expand=True), padding=ft.padding.only(top=40, left=40, right=40)), ft.Container(content=ft.Row([ft.Container(expand=True), ft.Image(src=bg_img, width=300, fit=ft.ImageFit.CONTAIN)]), padding=ft.padding.only(right=50, bottom=10))], width=1280, height=850))
+        page.update()
+
+    def render_step_1(mode):
+        nonlocal direction, track, position
+        direction = track = position = None
+        def on_click(val):
+            nonlocal direction
+            direction = val
+            prepare_step_2(mode)
+        render_grid_page("选择大方向", get_directions(), CARD_YELLOW, lambda e: render_home(), on_click, "2.png")
+
+    def prepare_step_2(mode):
+        nonlocal track, position
+        track = position = None
+        def on_click(val):
+            nonlocal track
+            track = val
+            prepare_step_3(mode)
+        render_grid_page(f"方向：{direction} - 岗位", get_tracks(direction), CARD_GREEN, lambda e: render_step_1(mode), on_click, "3.png")
+
+    def prepare_step_3(mode):
+        nonlocal position
+        position = None
+        def on_click(val):
+            nonlocal position
+            position = val
+            if mode == "full": start_interview(position, "full")
+            else: spec_settings(position)
+        render_grid_page(f"岗位：{track} - 职位", get_positions(direction, track), COLOR_ACCENT, lambda e: prepare_step_2(mode), on_click, "3.png")
+
+    def spec_settings(selected_position):
+        nonlocal position
+        position = selected_position
+        stage_dd = ft.Dropdown(label="选择阶段", options=[ft.dropdown.Option(s) for s in STAGES], value=STAGES[0], border_color=COLOR_BORDER, focused_border_color=COLOR_ACCENT, color=COLOR_TEXT_MAIN, width=400)
+        count_slider = ft.Slider(min=1, max=30, divisions=29, value=10, label="{value} 题", active_color=COLOR_ACCENT, width=400)
+        def start_spec(): start_interview(selected_position, "specialized", stage_dd.value, int(count_slider.value))
+        setup_ui = ft.Container(content=ft.Column([ft.Text(f"{selected_position}", size=32, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN), ft.Text("设置专项训练参数", size=16, color=COLOR_TEXT_SUB), ft.Container(height=30), stage_dd, ft.Container(height=20), ft.Text("抽取题数", size=16, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN), count_slider, ft.Container(height=40), ft.ElevatedButton(content=ft.Text("开始专项训练", size=16, weight=ft.FontWeight.BOLD, color="#FFFFFF"), bgcolor=COLOR_ACCENT, height=50, width=400, style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=12)), on_click=lambda e: start_spec())], horizontal_alignment=ft.CrossAxisAlignment.CENTER), bgcolor=COLOR_NAV, padding=50, border_radius=24, border=ft.border.all(1, COLOR_BORDER), width=600, shadow=ft.BoxShadow(spread_radius=1, blur_radius=20, color=ft.colors.with_opacity(0.05, ft.colors.BLACK), offset=ft.Offset(0, 10)))
+        page.controls.clear()
+        page.add(ft.Column([render_top_bar("专项训练配置", back_action=lambda e: prepare_step_3("specialized")), ft.Row([setup_ui], alignment=ft.MainAxisAlignment.CENTER, expand=True)], width=1280, height=850))
+        page.update()
+
+    chat_list = ft.ListView(expand=True, spacing=24, padding=ft.padding.symmetric(horizontal=60, vertical=30), auto_scroll=True)
+    input_box = ft.TextField(hint_text="输入你的回答...", expand=True, border_radius=24, border_color=COLOR_BORDER, focused_border_color=COLOR_ACCENT, filled=True, fill_color=COLOR_NAV, color="#0F172A", text_size=16, content_padding=20, multiline=False, on_submit=lambda e: send_msg(None), disabled=True)
+    send_btn = ft.IconButton(content=ft.Icon(ft.icons.SEND, color="#FFF", size=20), bgcolor=COLOR_ACCENT, on_click=lambda e: send_msg(None), disabled=True)
+
+    def render_chat_ui():
+        return ft.Column([ft.Container(content=ft.Row([ft.Icon(ft.icons.SMART_TOY, color=COLOR_ACCENT), ft.Text("AI 对话", size=18, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN)]), padding=20, bgcolor=COLOR_NAV, border=ft.border.only(bottom=ft.BorderSide(1, COLOR_BORDER))), ft.Container(content=chat_list, expand=True), ft.Container(content=ft.Row([input_box, send_btn], vertical_alignment=ft.CrossAxisAlignment.END), padding=20, bgcolor=COLOR_NAV, border=ft.border.only(top=ft.BorderSide(1, COLOR_BORDER)))], expand=True)
+
+    def add_message(text, is_user=False):
+        safe_text = text if text.strip() else "（空消息）"
+        txt_width = min(600, len(safe_text) * 16 + 60) 
+        if is_user:
+            chat_list.controls.append(ft.Row([ft.Container(expand=True), ft.Container(content=ft.Column([ft.Text("你", size=12, color=COLOR_TEXT_SUB, weight=ft.FontWeight.BOLD), ft.Text(safe_text, color=COLOR_TEXT_MAIN, size=15, selectable=True, no_wrap=False, width=txt_width)], spacing=5, tight=True), bgcolor="#F1F5F9", border=ft.border.all(1, COLOR_BORDER), padding=ft.padding.all(16), border_radius=12)], alignment=ft.MainAxisAlignment.END, vertical_alignment=ft.CrossAxisAlignment.START))
+        else:
+            chat_list.controls.append(ft.Row([ft.Container(content=ft.Column([ft.Row([ft.Icon(ft.icons.SMART_TOY, color=COLOR_ACCENT, size=16), ft.Text("AI 导师", size=12, color=COLOR_ACCENT, weight=ft.FontWeight.BOLD)], spacing=5), ft.Text(safe_text, color=COLOR_TEXT_MAIN, size=15, selectable=True, no_wrap=False, width=txt_width)], spacing=5, tight=True), bgcolor=COLOR_NAV, border=ft.border.all(1, COLOR_BORDER), padding=ft.padding.all(16), border_radius=12), ft.Container(expand=True)], alignment=ft.MainAxisAlignment.START, vertical_alignment=ft.CrossAxisAlignment.START))
+        page.update()
+
+    def show_typing():
+        row = ft.Row([ft.Container(content=ft.Column([ft.Row([ft.Icon(ft.icons.SMART_TOY, color=COLOR_ACCENT, size=16), ft.Text("AI 正在深度思考", size=12, color=COLOR_TEXT_SUB)], spacing=5), ft.ProgressRing(width=16, height=16, stroke_width=2, color=COLOR_ACCENT)], spacing=5, tight=True), bgcolor=COLOR_NAV, border=ft.border.all(1, COLOR_BORDER), padding=ft.padding.all(16), border_radius=12), ft.Container(expand=True)], alignment=ft.MainAxisAlignment.START, vertical_alignment=ft.CrossAxisAlignment.START)
+        chat_list.controls.append(row)
+        page.update()
+        return row
+
+    def start_interview(selected_position, mode, stage=None, count=3):
+        nonlocal controller
+        chat_list.controls.clear()
+        controller = InterviewController(JobSelection(direction, track, selected_position), "候选人", mode=mode, target_stage=stage, train_count=count) if mode == "specialized" else InterviewController(JobSelection(direction, track, selected_position), "候选人", mode="full")
+        if not controller.get_current_question():
+            page.snack_bar = ft.SnackBar(ft.Text("⚠️ 题库中暂无该岗位/阶段的题目！"), bgcolor="red"); page.snack_bar.open = True; page.update(); return
+        page.controls.clear()
+        page.add(render_chat_ui())
+        page.update()
+        typing_row = show_typing()
+        input_box.disabled = True; send_btn.disabled = True
+        def fetch_first_q():
+            try:
+                q = controller.get_current_question()
+                prefix = f"【专项：{stage}】" if mode == "specialized" else "【全真】"
+                speech = f"你好！\n\n{prefix}\n{q.content}"
+                chat_list.controls.remove(typing_row)
+                add_message(speech, is_user=False)
+            except Exception as e:
+                chat_list.controls.remove(typing_row); add_message(f"❌ 获取失败: {e}", is_user=False)
+            finally:
+                input_box.disabled = False; send_btn.disabled = False; page.update()
+        threading.Thread(target=fetch_first_q).start()
+
+    def send_msg(e):
+        if not input_box.value.strip(): return
+        if not controller and not career_controller: return
+        user_text = input_box.value
+        input_box.value = ""
+        add_message(user_text, is_user=True)
+        input_box.disabled = True; send_btn.disabled = True
+        page.update()
+        
+        def process():
+            typing_row = show_typing()
+            try:
+                if controller:
+                    ai_reply, is_finished = controller.submit_answer(user_text)
+                    chat_list.controls.remove(typing_row)
+                    add_message(ai_reply, is_user=False)
+                    if is_finished:
+                        controller.finish()
+                        add_message("已结束！生成报告中...", is_user=False)
+                        page.update()
+                        try:
+                            run_evaluation()
+                            generate_html_report()
+                        except Exception as eval_e:
+                            add_message(f"❌ 报告生成失败：{eval_e}", is_user=False)
+                        input_box.visible = False; send_btn.visible = False
+                    else:
+                        input_box.disabled = False; send_btn.disabled = False
+                
+                elif career_controller:
+                    ai_reply, is_finished = career_controller.submit_answer(user_text)
+                    chat_list.controls.remove(typing_row)
+                    add_message(ai_reply, is_user=False)
+                    
+                    if is_finished:
+                        input_box.visible = False; send_btn.visible = False
+                        show_career_result()
+                    else:
+                        input_box.disabled = False; send_btn.disabled = False
+                        
+            except Exception as e:
+                if typing_row in chat_list.controls: chat_list.controls.remove(typing_row)
+                add_message(f"❌ 失败：{e}", is_user=False)
+                input_box.disabled = False; send_btn.disabled = False
+            finally:
+                page.update()
+        threading.Thread(target=process).start()
+
+    def start_career_explore():
+        nonlocal career_controller, controller
+        controller = None
+        career_controller = CareerExplorerController()
+        chat_list.controls.clear()
+
+        def handle_file_pick(e):
+            """旧版Flet FilePicker回调，选择docx简历"""
+            from src.utils.docx_reader import read_docx_text
+            from pathlib import Path
+
+            if not e.files:
+                return
+            selected_file = e.files[0]
+            file_path = Path(selected_file.path)
+
+            if not str(file_path).lower().endswith(".docx"):
+                add_message("❌仅支持 .docx 格式简历！", is_user=False)
+                return
+
+            try:
+                resume_text = read_docx_text(file_path)
+                print("[调试] 读取到简历文本长度：", len(resume_text))
+                print("[调试] 简历前200字：", resume_text[:200])
+            except Exception as err:
+                add_message(f"❌简历读取失败：{err}", is_user=False)
+                return
+
+            # 加载简历进controller
+            career_controller.load_resume(resume_text)
+            add_message("✅简历解析完成，正在生成岗位匹配报告...", is_user=False)
+            page.update()
+            show_career_result()
+
+        file_picker = ft.FilePicker(on_result=handle_file_pick)
+
+        upload_tip = ft.Container(
+            content=ft.Row([
+                ft.Text("📎 上传简历(.docx)，直接基于简历做职业测评", size=14, color=COLOR_TEXT_SUB),
+                ft.ElevatedButton("选择文件", icon=ft.icons.UPLOAD_FILE,
+                                  on_click=lambda _: file_picker.pick_files(allow_multiple=False, allowed_extensions=["docx"]))
+            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            bgcolor=COLOR_NAV,
+            padding=20,
+            border=ft.border.all(1, COLOR_BORDER),
+            border_radius=12
+        )
+
+        page.controls.clear()
+        chat_ui = render_chat_ui()
+        chat_ui.controls.insert(0, upload_tip)
+        page.overlay.append(file_picker)
+
+        page.add(chat_ui)
+        page.update()
+
+        add_message(career_controller.get_opening_question(), is_user=False)
+        input_box.disabled = False
+        send_btn.disabled = False
+        page.update()
+
+    def show_career_result():
+        def go_back(e):
+            render_home()
+            
+        page.controls.clear()
+        page.add(
+            ft.Column([
+                render_top_bar("正在生成专属岗位画像...", back_action=go_back),
+                ft.Container(
+                    content=ft.Column([ft.ProgressRing(width=50, height=50, color=COLOR_ACCENT), ft.Text("正在综合评估你的硬技能与职业偏好...", size=16, color=COLOR_TEXT_SUB)], horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+                    alignment=ft.alignment.center, expand=True
+                )
+            ], width=1280, height=850)
+        )
+        page.update()
+        
+        try:
+            report_data = career_controller.generate_match_report()
+        except Exception as e:
+            report_data = {"ability_tags": [], "profile_summary": f"生成报告失败: {e}", "matches": []}
+        
+        if isinstance(report_data, dict):
+            matches = report_data.get("matches", [])
+            if not isinstance(matches, list): matches = []
+            profile_summary = str(report_data.get("profile_summary", "暂无总结"))
+            ability_tags = [str(tag) for tag in report_data.get("ability_tags", []) if tag]
+        else:
+            matches = []
+            profile_summary = "无法解析数据。"
+            ability_tags = []
+
+        bars = []
+        progress_bars = [] 
+        colors = [CARD_YELLOW, CARD_GREEN, CARD_BLUE, COLOR_ACCENT, "#8B5CF6", "#EC4899"]
+
+        try:
+            for i, item in enumerate(matches):
+                if not isinstance(item, dict): continue
+                pos = str(item.get("position", "未知"))
+                score = int(item.get("score", 0))
+                reason = str(item.get("reason", "暂无理由"))
+                color = colors[i % len(colors)]
+                
+                progress_bar = ft.Container(bgcolor=color, border_radius=6, width=0, height=12, animate=ft.animation.Animation(1200, ft.AnimationCurve.EASE_OUT_EXPO))
+                progress_bars.append((progress_bar, score))
+                bar_track = ft.Container(content=progress_bar, bgcolor="#F1F5F9", border_radius=6, height=12, width=500, margin=ft.margin.only(top=8, bottom=8))
+                
+                bars.append(
+                    ft.Container(
+                        content=ft.Column([
+                            ft.Row([ft.Text(f"TOP {i+1}", size=14, weight=ft.FontWeight.W_900, color=color), ft.Text(pos, size=20, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN), ft.Container(expand=True), ft.Text(f"{score}%", size=20, weight=ft.FontWeight.BOLD, color=color)], vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                            bar_track,
+                            ft.Text(f"💡 {reason}", size=14, color=COLOR_TEXT_SUB)
+                        ], spacing=5),
+                        bgcolor=COLOR_NAV, padding=24, border_radius=20, border=ft.border.all(1, COLOR_BORDER), shadow=ft.BoxShadow(spread_radius=1, blur_radius=15, color=ft.colors.with_opacity(0.04, ft.colors.BLACK), offset=ft.Offset(0, 8))
+                    )
+                )
+        except Exception as e:
+            print(f"Error building bars: {e}")
+            bars = [ft.Text(f"生成图表失败: {e}", color="red")]
+
+        tag_chips = [ft.Container(content=ft.Text(tag, size=14, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN), bgcolor="#E2E8F0", padding=ft.padding.symmetric(horizontal=12, vertical=6), border_radius=20) for tag in ability_tags]
+        tag_row = ft.Row(tag_chips, spacing=10, scroll=ft.ScrollMode.AUTO) if tag_chips else ft.Container()
+        
+        try:
+            result_view = ft.Column([
+                render_top_bar("🎯 岗位匹配测评报告", back_action=go_back),
+                ft.Container(
+                    content=ft.Column([
+                        ft.Text("分析完成！", size=36, weight=ft.FontWeight.W_900, color=COLOR_TEXT_MAIN),
+                        ft.Container(
+                            content=ft.Column([
+                                ft.Text("🧬 你的核心能力画像", size=16, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN),
+                                ft.Container(content=tag_row, margin=ft.margin.only(top=10, bottom=10)),
+                                ft.Text(profile_summary, size=15, color=COLOR_TEXT_SUB) # 移除了 line_height
+                            ]),
+                            bgcolor="#FFFFFF", padding=24, border_radius=16, border=ft.border.all(1, COLOR_BORDER), margin=ft.margin.only(top=15, bottom=30)
+                        ),
+                        ft.Text("最适合你的岗位排名", size=22, weight=ft.FontWeight.BOLD, color=COLOR_TEXT_MAIN),
+                        ft.Container(height=10),
+                        ft.Column(bars, spacing=20)
+                    ]),
+                    padding=ft.padding.symmetric(horizontal=80, vertical=40), width=1000, alignment=ft.alignment.top_center
+                )
+            ], scroll=ft.ScrollMode.AUTO, expand=True)
+            
+            page.controls.clear()
+            page.add(result_view)
+            page.update()
+        except Exception as e:
+            page.controls.clear()
+            page.add(ft.Column([render_top_bar("渲染失败", back_action=go_back), ft.Text(f"页面渲染异常: {e}", color="red")]))
+            page.update()
+            return
+        
+        def animate_bars():
+            import time
+            time.sleep(0.5)
+            for bar, score in progress_bars:
+                target_width = int(500 * (score / 100))
+                bar.width = target_width
+                page.update()
+                time.sleep(0.1)
+                
+        threading.Thread(target=animate_bars).start()
+
+    render_home()
+
+if __name__ == "__main__":
+    ft.app(target=main, assets_dir="assets")

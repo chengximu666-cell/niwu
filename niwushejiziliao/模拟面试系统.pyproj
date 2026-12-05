@@ -1,0 +1,101 @@
+﻿<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003" ToolsVersion="4.0">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>c9ee3b94-34df-4953-ba3f-3e212135a99c</ProjectGuid>
+    <ProjectHome>.</ProjectHome>
+    <StartupFile>app.py</StartupFile>
+    <SearchPath>
+    </SearchPath>
+    <WorkingDirectory>.</WorkingDirectory>
+    <OutputPath>.</OutputPath>
+    <Name>模拟面试系统</Name>
+    <RootNamespace>模拟面试系统</RootNamespace>
+    <InterpreterId>Global|VisualStudio|mock_interview</InterpreterId>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <DebugSymbols>true</DebugSymbols>
+    <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <DebugSymbols>true</DebugSymbols>
+    <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Excel.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\base.py" />
+    <Compile Include="src\interview\career_controller.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\interview\controller.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\interview\evaluator.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\interview\question.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\interview\report.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\interview\session.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\interview\selection.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\interview\__init__.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\llm.py" />
+    <Compile Include="src\pipe.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\utils\api_request.py" />
+    <Compile Include="src\utils\docx_reader.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\utils\file_io.py" />
+    <Compile Include="src\utils\__init__.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\wrong_book.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="src\__init__.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="test_report.py">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="app.py" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="files\" />
+    <Folder Include="src\" />
+    <Folder Include="src\interview\" />
+    <Folder Include="src\utils\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="config.yaml" />
+    <Content Include="files\explain.txt" />
+    <Content Include="files\questions.json" />
+    <Content Include="files\seesions.json" />
+    <Content Include="files\templates.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InterpreterReference Include="Global|VisualStudio|mock_interview" />
+  </ItemGroup>
+  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Python Tools\Microsoft.PythonTools.targets" />
+  <!-- Uncomment the CoreCompile target to enable the Build command in
+       Visual Studio and specify your pre- and post-build commands in
+       the BeforeBuild and AfterBuild targets below. -->
+  <!--<Target Name="CoreCompile" />-->
+  <Target Name="BeforeBuild">
+  </Target>
+  <Target Name="AfterBuild">
+  </Target>
+</Project>

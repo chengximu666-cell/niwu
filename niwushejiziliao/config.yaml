@@ -1,0 +1,11 @@
+#LLM大语言模型配置
+llm:
+  api_key: "你的api-key"          #api_key
+  api_url: "https://ark.cn-beijing.volces.com/api/v3/responses"          #模型地址
+  model_name: "doubao-seed-2-0-lite-260428"      #模型名
+  temperature: 0.0        #生成随机性 0严谨~1发散
+  max_tokens: 1024           #最大限制tokens
+
+#文件保存路径
+path:
+ files_path: "./files"

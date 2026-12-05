@@ -1,0 +1,19 @@
+# 一键运行所需依赖（来自已验证可运行的环境，Python 3.10~3.13）
+# 注意：fastapi 必须是 0.115.x，>=0.116 后 Flet 0.24.1 网页模式无法启动
+flet==0.24.1
+flet-core==0.24.1
+flet-runtime==0.24.1
+fastapi==0.115.12
+starlette==0.46.2
+uvicorn==0.54.0
+websockets
+httpx
+requests
+PyYAML
+Jinja2
+pandas
+openpyxl
+numpy
+docx2txt
+# 可选：本地语义相似度打分（体积大、安装慢；不装时自动退回字面匹配）
+# sentence-transformers

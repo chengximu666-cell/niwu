@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 模拟面试数据大屏</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #F0F4F8;         /* 数据大屏浅灰蓝背景 */
+            --card-bg: #FFFFFF;
+            --text-main: #111827;
+            --text-sub: #6B7280;
+            --primary: #4F46E5;          /* 靛蓝主色 */
+            --border: #E5E7EB;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0; padding: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+        }
+
+        /* 顶部导航栏 */
+        .top-nav {
+            background: #FFFFFF; height: 64px; display: flex; align-items: center; justify-content: space-between;
+            padding: 0 40px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); z-index: 10;
+        }
+        .nav-logo { font-size: 20px; font-weight: 800; color: var(--primary); letter-spacing: -0.5px; }
+        .nav-tabs { display: flex; gap: 10px; }
+        .tab-btn {
+            background: transparent; border: none; padding: 10px 20px; font-size: 15px; font-weight: 600;
+            color: var(--text-sub); cursor: pointer; border-radius: 8px; transition: all 0.3s ease;
+        }
+        .tab-btn:hover { background: #F3F4F6; color: var(--text-main); }
+        .tab-btn.active { background: #EEF2FF; color: var(--primary); }
+
+        /* 主内容区 */
+        .main-content { flex: 1; padding: 24px 40px; overflow-y: auto; position: relative; }
+
+        /* 页面切换机制 */
+        .page-section { display: none; animation: fadeIn 0.4s ease; }
+        .page-section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* 卡片基础样式 */
+        .card {
+            background: var(--card-bg); border-radius: 16px; padding: 24px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.02);
+        }
+
+        /* ================= 页面 1：数据看板 ================= */
+        .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 20px; }
+        .stat-card {
+            border-radius: 16px; padding: 20px; color: white; position: relative;
+            overflow: hidden; box-shadow: 0 10px 20px -5px rgba(0,0,0,0.1);
+        }
+        .stat-card h4 { margin: 0 0 10px 0; font-size: 14px; font-weight: 500; opacity: 0.9; }
+        .stat-card .num { font-size: 32px; font-weight: 800; line-height: 1; }
+        
+        /* 渐变色块 */
+        .bg-purple { background: linear-gradient(135deg, #818CF8, #4F46E5); }
+        .bg-blue { background: linear-gradient(135deg, #60A5FA, #3B82F6); }
+        .bg-pink { background: linear-gradient(135deg, #F472B6, #DB2777); }
+        .bg-green { background: linear-gradient(135deg, #34D399, #059669); }
+
+        /* 图表网格布局 (完美还原图2) */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr; /* 左边宽，右边窄 */
+            grid-template-rows: 350px 300px;
+            gap: 20px;
+        }
+        .chart-box { display: flex; flex-direction: column; }
+        .chart-box h3 { margin: 0 0 15px 0; font-size: 16px; color: var(--text-main); font-weight: 700; }
+        .chart-container { flex: 1; width: 100%; height: 100%; }
+        
+        /* 指定各图表位置 */
+        .chart-line { grid-column: 1 / 2; grid-row: 1 / 2; }
+        .chart-pie { grid-column: 2 / 3; grid-row: 1 / 3; } /* 右侧环图占据两行 */
+        .chart-bar { grid-column: 1 / 2; grid-row: 2 / 3; }
+
+        /* ================= 页面 2：综合点评 ================= */
+        .summary-layout { display: grid; grid-template-columns: 1fr; gap: 24px; max-width: 900px; margin: 0 auto; }
+        .summary-text { font-size: 16px; line-height: 1.8; color: #374151; padding: 24px; background: #F8FAFC; border-radius: 12px; border-left: 5px solid var(--primary); }
+        .pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .list-box { background: #FFFFFF; padding: 24px; border-radius: 16px; border: 1px solid var(--border); }
+        .list-box h4 { margin: 0 0 20px 0; font-size: 18px; color: var(--text-main); border-bottom: 2px solid #F3F4F6; padding-bottom: 10px; }
+        .list-item { margin-bottom: 15px; font-size: 15px; line-height: 1.5; display: flex; align-items: flex-start; }
+        .list-item.flaw::before { content: '✕'; color: #EF4444; margin-right: 12px; font-weight: bold; font-size: 16px;}
+        .list-item.tip::before { content: '✓'; color: #10B981; margin-right: 12px; font-weight: bold; font-size: 16px;}
+
+        /* ================= 页面 3：具体分析 ================= */
+        .details-layout { display: flex; flex-direction: column; gap: 20px; max-width: 1000px; margin: 0 auto; }
+        .q-card { border-left: 4px solid #6366F1; }
+        .q-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .q-cat { font-size: 14px; font-weight: 700; color: #6366F1; background: #EEF2FF; padding: 6px 12px; border-radius: 8px; }
+        .q-score { font-size: 24px; font-weight: 800; }
+        .q-title { font-size: 17px; font-weight: 600; margin-bottom: 20px; padding: 12px; background: #F9FAFB; border-radius: 8px; }
+        .q-analysis { display: grid; gap: 12px; font-size: 15px; line-height: 1.6; }
+        .q-row { display: flex; }
+        .q-label { width: 80px; color: var(--text-sub); flex-shrink: 0; font-weight: 600; }
+        
+    </style>
+</head>
+<body>
+    <!-- 顶部导航 -->
+    <header class="top-nav">
+        <div class="nav-logo">AI 面试分析报告</div>
+        <div class="nav-tabs">
+            <button class="tab-btn active" onclick="switchTab('dashboard', this)">数据看板</button>
+            <button class="tab-btn" onclick="switchTab('overview', this)">综合点评</button>
+            <button class="tab-btn" onclick="switchTab('details', this)">逐题复盘</button>
+        </div>
+    </header>
+
+    <main class="main-content">
+        <!-- 页面 1：数据大屏 -->
+        <div id="dashboard" class="page-section active">
+            <div class="stats-row">
+                <div class="stat-card bg-purple">
+                    <h4>综合得分</h4>
+                    <div class="num">10<span style="font-size: 16px; margin-left: 4px;">分</span></div>
+                </div>
+                <div class="stat-card bg-blue">
+                    <h4>单题最高分</h4>
+                    <div class="num" id="maxScore">-</div>
+                </div>
+                <div class="stat-card bg-pink">
+                    <h4>单题最低分</h4>
+                    <div class="num" id="minScore">-</div>
+                </div>
+                <div class="stat-card bg-green">
+                    <h4>考察维度</h4>
+                    <div class="num">9<span style="font-size: 16px; margin-left: 4px;">项</span></div>
+                </div>
+            </div>
+
+            <div class="charts-grid">
+                <!-- 大长线图 (折线) -->
+                <div class="card chart-box chart-line">
+                    <h3>各题得分走势曲线</h3>
+                    <div id="lineChart" class="chart-container"></div>
+                </div>
+                
+                <!-- 右环图 (总体评价饼图/仪表盘) -->
+                <div class="card chart-box chart-pie">
+                    <h3>核心指标综合评估</h3>
+                    <div id="pieChart" class="chart-container"></div>
+                </div>
+
+                <!-- 底部柱状图 -->
+                <div class="card chart-box chart-bar">
+                    <h3>单题得分分布</h3>
+                    <div id="barChart" class="chart-container"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 页面 2：综合点评 -->
+        <div id="overview" class="page-section">
+            <div class="summary-layout">
+                <div class="card">
+                    <h2 style="margin-top:0;">📋 HR 综合点评</h2>
+                    <div class="summary-text">候选人所有作答表现极差，除自我介绍得10分且内容严重零散不符合规范外，其余8道题型包括自我认知、STAR经历深挖、多道专业实操、职业规划稳定性、压力思辨类题目得分均为0，大部分作答输出无意义字符、数字串或直接空白，完全无对应岗位考核维度的有效内容输出，完全不满足大模型算法工程师岗位的基础应聘要求。</div>
+                </div>
+                
+                <div class="pros-cons">
+                    <div class="list-box">
+                        <h4>核心不当之处</h4>
+                        
+                        <div class="list-item flaw">自我介绍严重不符合规范，内容零散碎片化，无身份锚点、量化成果及岗位关联点，甚至输出无效字符</div>
+                        
+                        <div class="list-item flaw">所有非自我介绍类题目作答均完全无效，多输出无意义数字串、乱码或直接空白，无任何针对考核问题的有效回应</div>
+                        
+                        <div class="list-item flaw">完全不掌握大模型算法相关专业核心知识，对vLLM核心优化、大模型相关根因机制等专业内容毫无认知</div>
+                        
+                        <div class="list-item flaw">完全不具备基础的求职答题素养，无行为面试题答题意识、职业规划与岗位稳定性相关认知，所有作答大面积触碰答题红线</div>
+                        
+                    </div>
+                    <div class="list-box">
+                        <h4>提升与改进建议</h4>
+                        
+                        <div class="list-item tip">系统梳理求职面试基础规范，重新准备完整且关联应聘岗位的自我介绍内容，明确自身身份锚点、相关经历量化成果与岗位的匹配关联</div>
+                        
+                        <div class="list-item tip">从零开始补全大模型算法工程师岗位对应的专业基础知识，重点学习vLLM优化机制、大模型生成范式、对齐技术等核心专业内容，积累足量相关专业实操经验</div>
+                        
+                        <div class="list-item tip">针对性开展全题型面试答题训练，覆盖行为经历深挖类、职业规划类、压力思辨类各类面试题型的答题逻辑训练，杜绝输出无意义内容的情况</div>
+                        
+                        <div class="list-item tip">本次面试综合表现完全不符合岗位招聘要求，建议候选人积累足够匹配岗位的知识、项目经验后再尝试相关岗位应聘</div>
+                        
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 页面 3：具体分析 -->
+        <div id="details" class="page-section">
+            <div class="details-layout">
+                
+                <div class="card q-card">
+                    <div class="q-header">
+                        <div class="q-cat">自我介绍</div>
+                        
+                            <div class="q-score" style="color: #EF4444;">10 分</div>
+                        
+                    </div>
+                    
+                    <div class="q-title">Q: 请做一个简短的自我介绍。</div>
+                    
+                    <div class="q-analysis">
+                        <div class="q-row">
+                            <div class="q-label">客观点评</div>
+                            <div class="a-content" style="color: #4B5563;">候选人全程未完成符合要求的自我介绍，仅零散提及院校、单个奖项，最后输出无意义数字，完全覆盖不到自我介绍要求的核心参考要点，整体表达混乱，没有任何与大模型算法工程师岗位相关的匹配内容，完全不符合答题要求。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">不当之处</div>
+                            <div class="a-content" style="color: #DC2626;">未完成基础自我介绍要求，内容零散碎片化，既无完整身份锚点、相关经历量化成果输出，也未提及任何和应聘大模型算法工程师岗位的关联点，甚至最后输出无意义无效字符，属于严重不符合答题规范的表现。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">改进建议</div>
+                            <div class="a-content" style="color: #059669;">严格按照给定的自我介绍答题框架组织内容：首先明确自身和大模型算法相关的身份背景锚点，随后梳理1-2段和大模型算法相关的项目/实践经历并附量化成果，接着点明自身能力和大模型算法工程师岗位的匹配点，最后表达求职意愿，全程将内容时长控制在1分钟以内，避免输出零散无意义的无效内容。</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card q-card">
+                    <div class="q-header">
+                        <div class="q-cat">自我认知问题</div>
+                        
+                            <div class="q-score" style="color: #EF4444;">0 分</div>
+                        
+                    </div>
+                    
+                    <div class="q-title">Q: 你还有什么问题要问我们吗？</div>
+                    
+                    <div class="q-analysis">
+                        <div class="q-row">
+                            <div class="q-label">客观点评</div>
+                            <div class="a-content" style="color: #4B5563;">回答完全无效，既未提出符合要求的高质量业务、团队或成长类相关问题，也未体现任何求职诚意，完全不符合该题的考核要求。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">不当之处</div>
+                            <div class="a-content" style="color: #DC2626;">回答为无意义的数字内容，没有针对面试官的提问输出有效回应，直接触达答题红线，属于完全不合格的作答。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">改进建议</div>
+                            <div class="a-content" style="color: #059669;">后续面试遇到该问题时，不要回答无意义内容，也不要一上来就询问薪资福利相关内容，可按照岗位业务类、团队协作类、个人成长类的框架准备2-3个高质量问题，例如询问岗位当前核心挑战、团队偏好的能力类型、入职前三月的预期目标这类内容，充分体现对目标工作的深度思考与求职诚意。</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card q-card">
+                    <div class="q-header">
+                        <div class="q-cat">STAR经历深挖题</div>
+                        
+                            <div class="q-score" style="color: #EF4444;">0 分</div>
+                        
+                    </div>
+                    
+                    <div class="q-title">Q: 如何与不熟悉的跨团队快速建立信任并对齐工作节奏？</div>
+                    
+                    <div class="q-analysis">
+                        <div class="q-row">
+                            <div class="q-label">客观点评</div>
+                            <div class="a-content" style="color: #4B5563;">候选人未输出任何与跨团队建立信任对齐工作节奏相关的有效内容，完全不符合考察要求。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">不当之处</div>
+                            <div class="a-content" style="color: #DC2626;">回答内容完全空白无效，既未覆盖主动性、协作方法、结果导向任一评分维度的相关要点，也未结合任何实际协作场景给出落地操作，属于完全无效作答。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">改进建议</div>
+                            <div class="a-content" style="color: #059669;">建议候选人后续回答STAR类经历深挖题时，严格围绕题目考察维度，结合自身真实项目协作场景，按照目标对齐+机制共建+小步交付+互相增值的框架梳理具体落地动作，确保覆盖主动对齐目标分工节点、搭建轻量沟通机制、通过小成果建立信任、尊重对方专业并输出价值等核心要点，避免给出无意义的无效内容。</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card q-card">
+                    <div class="q-header">
+                        <div class="q-cat">专业实操题</div>
+                        
+                            <div class="q-score" style="color: #EF4444;">0 分</div>
+                        
+                    </div>
+                    
+                    <div class="q-title">Q: temperature、top-k、top-p 分别控制什么？怎么组合？</div>
+                    
+                    <div class="q-analysis">
+                        <div class="q-row">
+                            <div class="q-label">客观点评</div>
+                            <div class="a-content" style="color: #4B5563;">未对题目中的temperature、top-k、top-p的定义作用、组合方式相关专业问题作出任何有效回应，完全不涉及相关技术要点。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">不当之处</div>
+                            <div class="a-content" style="color: #DC2626;">回答内容为无意义字符，完全未覆盖任何评分维度的考核内容，没有任何有效专业信息输出。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">改进建议</div>
+                            <div class="a-content" style="color: #059669;">需要系统学习大模型文本生成采样相关的核心参数基础概念，明确三类采样参数各自的控制逻辑、生效顺序与行业常用组合实践，针对专业技术问题需输出对应有效专业作答内容，避免无意义无效回应。</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card q-card">
+                    <div class="q-header">
+                        <div class="q-cat">专业实操题</div>
+                        
+                            <div class="q-score" style="color: #EF4444;">0 分</div>
+                        
+                    </div>
+                    
+                    <div class="q-title">Q: vLLM 的核心优化有哪些？</div>
+                    
+                    <div class="q-analysis">
+                        <div class="q-row">
+                            <div class="q-label">客观点评</div>
+                            <div class="a-content" style="color: #4B5563;">回答完全无有效专业内容，未命中任何相关考点，不符合专业答题基本要求。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">不当之处</div>
+                            <div class="a-content" style="color: #DC2626;">未提及任何vLLM核心优化相关的概念、机制等有效信息，属于完全无效作答。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">改进建议</div>
+                            <div class="a-content" style="color: #059669;">先系统学习vLLM的核心原理，重点掌握PagedAttention、Continuous Batching等核心优化机制，同时梳理相关辅助优化手段与实际性能收益，答题时紧扣考点输出对应专业内容。</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card q-card">
+                    <div class="q-header">
+                        <div class="q-cat">专业实操题</div>
+                        
+                            <div class="q-score" style="color: #EF4444;">0 分</div>
+                        
+                    </div>
+                    
+                    <div class="q-title">Q: 大模型产生幻觉的根本原因是什么？</div>
+                    
+                    <div class="q-analysis">
+                        <div class="q-row">
+                            <div class="q-label">客观点评</div>
+                            <div class="a-content" style="color: #4B5563;">回答完全无效，未针对大模型幻觉根本原因的专业问题输出任何相关有效内容，完全不符合题目考察要求。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">不当之处</div>
+                            <div class="a-content" style="color: #DC2626;">作答内容为无意义数字串，未覆盖任何生成范式、数据问题、对齐副作用、分布外泛化的相关根因要点，不涉及任何机制解释和边界认知。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">改进建议</div>
+                            <div class="a-content" style="color: #059669;">重新系统学习大模型基础原理、幻觉成因相关专业知识，答题时需结合指定的根因分层框架，从生成底层逻辑、数据侧问题、对齐阶段副作用、分布外场景表现几个维度完整阐述大模型产生幻觉的根本原因，杜绝答非所问的无效输出。</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card q-card">
+                    <div class="q-header">
+                        <div class="q-cat">职业规划&稳定性题</div>
+                        
+                            <div class="q-score" style="color: #EF4444;">0 分</div>
+                        
+                    </div>
+                    
+                    <div class="q-title">Q: 你对薪资有什么期望/要求？</div>
+                    
+                    <div class="q-analysis">
+                        <div class="q-row">
+                            <div class="q-label">客观点评</div>
+                            <div class="a-content" style="color: #4B5563;">回答仅输出无意义的数字，完全未贴合该题的答题要求，没有体现对岗位薪资市场价的了解，也未给出合理薪资区间，完全没有展现出重视成长、薪资可弹性协商的态度。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">不当之处</div>
+                            <div class="a-content" style="color: #DC2626;">给出的内容为无意义的乱数字，属于严重偏离考题要求的回答，直接踩了答题红线，既没有结合岗位、城市、自身经验说明薪资诉求，也完全没有体现情商和岗位稳定性相关的考量。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">改进建议</div>
+                            <div class="a-content" style="color: #059669;">后续作答该类问题时严格遵循了解过市场价+给出区间+以成长为主的答题框架，先说明自己了解到的对应岗位所在城市的普遍薪资区间，再结合自身的工作经验、能力背景给出合理的预期薪资范围，最后表达自己更看重岗位发展与成长空间，信任公司有成熟的薪资体系，薪资可在合理范围内协商，避免给出无意义内容、漫天要价或完全不表达明确合理诉求的情况。</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card q-card">
+                    <div class="q-header">
+                        <div class="q-cat">压力思辨题</div>
+                        
+                            <div class="q-score" style="color: #EF4444;">0 分</div>
+                        
+                    </div>
+                    
+                    <div class="q-title">Q: 和老板观念发生冲突怎么办？</div>
+                    
+                    <div class="q-analysis">
+                        <div class="q-row">
+                            <div class="q-label">客观点评</div>
+                            <div class="a-content" style="color: #4B5563;">未输出任何和本题考点相关的有效内容，完全没有覆盖理解差异、理性表达、验证机制、执行复盘任一答题框架要点，也没有体现该岗位要求的冲突处理成熟度、具体落地方法和专业协作姿态，属于完全无效回答。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">不当之处</div>
+                            <div class="a-content" style="color: #DC2626;">回答为无意义的数字串，完全没有回应题目的核心考核要求，不存在任何相关有效答题要素，直接缺失全部评分维度的得分基础。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">改进建议</div>
+                            <div class="a-content" style="color: #059669;">作答前先准确理解压力思辨题的考核逻辑，本题需要紧扣先溯源分歧来源、依托数据案例理性沟通、小成本验证消弭分歧、最终落地执行加事后复盘对齐的完整逻辑链路输出内容，避免出现完全脱离考题的无效作答。</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card q-card">
+                    <div class="q-header">
+                        <div class="q-cat">压力思辨题</div>
+                        
+                            <div class="q-score" style="color: #EF4444;">0 分</div>
+                        
+                    </div>
+                    
+                    <div class="q-title">Q: 工作压力大的时候你会怎么缓解？</div>
+                    
+                    <div class="q-analysis">
+                        <div class="q-row">
+                            <div class="q-label">客观点评</div>
+                            <div class="a-content" style="color: #4B5563;">回答内容为无意义乱码，完全未回应题目相关的减压方式、优先级管理、高压场景实例等核心考核要点。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">不当之处</div>
+                            <div class="a-content" style="color: #DC2626;">未输出任何与题目相关的有效信息，完全不符合答题要求。</div>
+                        </div>
+                        <div class="q-row">
+                            <div class="q-label">改进建议</div>
+                            <div class="a-content" style="color: #059669;">作答前准确理解题干要求，严格按照减压方式+优先级管理+实例的答题框架输出有效、贴合题干的内容，表述需清晰可理解。</div>
+                        </div>
+                    </div>
+                </div>
+                
+            </div>
+        </div>
+    </main>
+
+    <!-- 页面交互与图表脚本 -->
+    <script>
+        // 页面切换逻辑
+        function switchTab(tabId, btnElement) {
+            document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            
+            document.getElementById(tabId).classList.add('active');
+            btnElement.classList.add('active');
+            
+            // 窗口resize触发图表重绘（解决display:none时无法渲染的问题）
+            setTimeout(() => {
+                if(tabId === 'dashboard') {
+                    lineChart.resize();
+                    barChart.resize();
+                    pieChart.resize();
+                }
+            }, 50);
+        }
+
+        // 数据准备
+        const qTitles = ['第1题\n自我介绍', '第2题\n自我认知问题', '第3题\nSTAR经历深挖题', '第4题\n专业实操题', '第5题\n专业实操题', '第6题\n专业实操题', '第7题\n职业规划&稳定性题', '第8题\n压力思辨题', '第9题\n压力思辨题'];
+        const qScores = [10, 0, 0, 0, 0, 0, 0, 0, 0];
+        const overallScore = 10;
+
+        // 动态计算最高/最低分
+        if(qScores.length > 0) {
+            document.getElementById('maxScore').innerText = Math.max(...qScores) + " 分";
+            document.getElementById('minScore').innerText = Math.min(...qScores) + " 分";
+        }
+
+        // ================= 图表 1：折线图 =================
+        const lineChart = echarts.init(document.getElementById('lineChart'));
+        const lineOption = {
+            tooltip: { trigger: 'axis' },
+            grid: { left: '3%', right: '4%', bottom: '5%', top: '15%', containLabel: true },
+            xAxis: {
+                type: 'category',
+                boundaryGap: false,
+                data: qTitles,
+                axisLine: { lineStyle: { color: '#E5E7EB' } },
+                axisLabel: { color: '#6B7280' }
+            },
+            yAxis: {
+                type: 'value',
+                max: 100,
+                splitLine: { lineStyle: { color: '#F3F4F6' } },
+                axisLabel: { color: '#6B7280' }
+            },
+            series: [{
+                name: '得分',
+                type: 'line',
+                smooth: true, // 平滑曲线
+                data: qScores,
+                itemStyle: { color: '#4F46E5' },
+                lineStyle: { width: 3 },
+                areaStyle: {
+                    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                        { offset: 0, color: 'rgba(79, 70, 229, 0.3)' },
+                        { offset: 1, color: 'rgba(79, 70, 229, 0.01)' }
+                    ])
+                },
+                label: { show: true, position: 'top', color: '#4F46E5', fontWeight: 'bold' }
+            }]
+        };
+        lineChart.setOption(lineOption);
+
+        // ================= 图表 2：右环图 (多层嵌套) =================
+        const pieChart = echarts.init(document.getElementById('pieChart'));
+        const pieOption = {
+            title: {
+                text: overallScore.toString(),
+                subtext: '综合得分',
+                left: 'center', top: 'center',
+                textStyle: { fontSize: 36, fontWeight: 'bold', color: '#111827' },
+                subtextStyle: { fontSize: 13, color: '#6B7280' }
+            },
+            series: [
+                { type: 'pie', radius: ['65%', '80%'], silent: true, label: {show:false}, data: [{ value: 100, itemStyle: { color: '#F3F4F6' } }] },
+                { type: 'pie', radius: ['65%', '80%'], startAngle: 90, silent: true, label: {show:false}, data: [{ value: overallScore, itemStyle: { color: '#8B5CF6', borderRadius: 8 } }, { value: 100 - overallScore, itemStyle: { color: 'transparent' } }] },
+                
+                { type: 'pie', radius: ['45%', '55%'], silent: true, label: {show:false}, data: [{ value: 100, itemStyle: { color: '#F3F4F6' } }] },
+                { type: 'pie', radius: ['45%', '55%'], startAngle: 180, silent: true, label: {show:false}, data: [{ value: overallScore, itemStyle: { color: '#3B82F6', borderRadius: 8 } }, { value: 100 - overallScore, itemStyle: { color: 'transparent' } }] },
+                
+                { type: 'pie', radius: ['25%', '35%'], silent: true, label: {show:false}, data: [{ value: 100, itemStyle: { color: '#F3F4F6' } }] },
+                { type: 'pie', radius: ['25%', '35%'], startAngle: 270, silent: true, label: {show:false}, data: [{ value: overallScore, itemStyle: { color: '#10B981', borderRadius: 8 } }, { value: 100 - overallScore, itemStyle: { color: 'transparent' } }] }
+            ]
+        };
+        pieChart.setOption(pieOption);
+
+        // ================= 图表 3：底部柱状图 =================
+        const barChart = echarts.init(document.getElementById('barChart'));
+        const barOption = {
+            tooltip: { trigger: 'axis' },
+            grid: { left: '3%', right: '4%', bottom: '5%', top: '15%', containLabel: true },
+            xAxis: {
+                type: 'category',
+                data: qTitles,
+                axisLine: { lineStyle: { color: '#E5E7EB' } },
+                axisLabel: { color: '#6B7280', interval: 0, fontSize: 11 }
+            },
+            yAxis: {
+                type: 'value',
+                max: 100,
+                splitLine: { lineStyle: { color: '#F3F4F6' } },
+                axisLabel: { color: '#6B7280' }
+            },
+            series: [{
+                data: qScores,
+                type: 'bar',
+                barWidth: '30%',
+                itemStyle: {
+                    borderRadius: [6, 6, 0, 0],
+                    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                        { offset: 0, color: '#60A5FA' },
+                        { offset: 1, color: '#3B82F6' }
+                    ])
+                }
+            }]
+        };
+        barChart.setOption(barOption);
+
+        // 窗口大小变化自适应
+        window.addEventListener('resize', () => {
+            lineChart.resize();
+            pieChart.resize();
+            barChart.resize();
+        });
+    </script>
+</body>
+</html>

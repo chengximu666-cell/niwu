@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 模拟面试深度分析报告</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        :root { --bg: #F4F7F5; --card-bg: #FFFFFF; --border: #E5E7EB; --text-main: #111827; --text-sub: #6B7280; --primary: #508B68; --success: #10B981; --danger: #F43F5E; }
+        body { background-color: var(--bg); color: var(--text-main); font-family: -apple-system, sans-serif; margin: 0; padding: 40px 20px; }
+        .container { max-width: 1100px; margin: 0 auto; }
+        .header { margin-bottom: 30px; }
+        .header h1 { font-size: 32px; margin: 0 0 10px 0; font-weight: 800; color: var(--text-main); }
+        .header p { color: var(--text-sub); margin: 0; font-size: 15px; display: flex; gap: 20px; }
+        .glass-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 20px; padding: 24px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05); }
+        .dashboard { display: grid; grid-template-columns: 1fr 1.5fr; gap: 24px; margin-bottom: 24px; }
+        .score-card { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px 20px; }
+        .score-card h3 { margin: 0 0 10px 0; font-size: 16px; color: var(--text-sub); font-weight: 600; }
+        #scoreChart { width: 100%; height: 260px; }
+        .status-tag { margin-top: 15px; padding: 6px 16px; border-radius: 20px; font-size: 14px; font-weight: bold; text-align: center; }
+        .tag-pass { background: rgba(16,185,129,0.1); color: var(--success); border: 1px solid var(--success); }
+        .tag-wait { background: rgba(245,158,11,0.1); color: #D97706; border: 1px solid #F59E0B; }
+        .tag-fail { background: rgba(244,63,94,0.1); color: var(--danger); border: 1px solid var(--danger); }
+        .chart-card { display: flex; flex-direction: column; }
+        .chart-card h3 { margin: 0 0 15px 0; font-size: 16px; color: var(--text-sub); font-weight: 600; }
+        #barChart { flex: 1; width: 100%; height: 260px; }
+        .summary-card { margin-bottom: 24px; }
+        .summary-card h2 { margin: 0 0 15px 0; font-size: 20px; color: var(--text-main); }
+        .summary-text { font-size: 15px; line-height: 1.8; color: #374151; margin-bottom: 25px; padding: 20px; background: #F9FAFB; border-radius: 12px; border-left: 4px solid var(--primary); }
+        .pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .tag-box { background: #F9FAFB; padding: 20px; border-radius: 12px; border: 1px solid var(--border); }
+        .tag-box h4 { margin: 0 0 15px 0; font-size: 15px; color: var(--text-main); }
+        .tag-item { margin-bottom: 10px; font-size: 14px; line-height: 1.6; display: flex; align-items: flex-start; color: #4B5563; }
+        .tag-item.flaw::before { content: '✕'; color: var(--danger); margin-right: 10px; font-weight: bold; }
+        .tag-item.tip::before { content: '✓'; color: var(--success); margin-right: 10px; font-weight: bold; }
+        .details-section h2 { font-size: 22px; margin: 40px 0 20px 0; color: var(--text-main); }
+        .detail-card { margin-bottom: 16px; }
+        .detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .detail-category { font-size: 14px; font-weight: 700; color: var(--primary); text-transform: uppercase; }
+        .badge { padding: 4px 12px; border-radius: 8px; font-weight: bold; font-size: 14px; }
+        .badge-high { background: rgba(16,185,129,0.1); color: var(--success); border: 1px solid rgba(16,185,129,0.3); }
+        .badge-low { background: rgba(244,63,94,0.1); color: var(--danger); border: 1px solid rgba(244,63,94,0.3); }
+        .q-text { font-size: 16px; font-weight: 600; margin-bottom: 20px; color: #111827; background: #F3F4F6; padding: 12px 16px; border-radius: 8px; }
+        .analysis-grid { display: grid; gap: 12px; }
+        .analysis-item { display: flex; font-size: 14px; line-height: 1.6; }
+        .a-label { color: var(--text-sub); width: 70px; flex-shrink: 0; font-weight: 600; }
+        .a-content { color: #374151; }
+        .a-content.flaw { color: #BE123C; }
+        .a-content.tip { color: #047857; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>候选人 面试分析报告</h1>
+            <p><span><b>应聘岗位：</b>后端开发工程师</span><span><b>评估时间：</b>2026-11-04 17:08:05</span></p>
+        </div>
+
+        <div class="dashboard">
+            <div class="glass-card score-card">
+                <h3>核心指标评估</h3>
+                <div id="scoreChart"></div>
+                <div class="status-tag tag-pass">表现优秀，建议录用</div>
+                
+            </div>
+            <div class="glass-card chart-card">
+                <h3>单题得分分布</h3>
+                <div id="barChart"></div>
+            </div>
+        </div>
+
+        <div class="glass-card summary-card">
+            <h2>📋 HR 综合点评</h2>
+            <div class="summary-text">候选人整体表现良好，各题型平均得分处于较高区间，对后端开发相关的专业知识点、项目经历梳理、岗位行业认知及职业规划都有较为清晰的认知，表达逻辑流畅，技术基础扎实，综合能力符合后端开发工程师岗位的基础录用要求。但普遍存在答题细节饱满度不足、实操量化支撑缺失、部分技术点深度挖掘不到位的共性问题。</div>
+            <div class="pros-cons">
+                <div class="tag-box"><h4>核心不当之处</h4><div class="tag-item flaw">所有项目相关表述普遍缺少故障恢复时长、效率提升幅度、业务收益等具象量化结果数据支撑，项目效果说服力不足</div><div class="tag-item flaw">部分案例描述偏泛化，未明确自身角色权责、最终落地效果、兜底处理细节等关键信息，细节饱满度不足</div><div class="tag-item flaw">专业技术知识点的掌握存在缺口，部分框架底层原理的完整细节、不同方案的多维度对比场景未覆盖，技术深度有待加强</div><div class="tag-item flaw">岗位认知、职业规划类回答多停留在概念层面，未结合自身过往实操经历给出场景化佐证，落地动作的具象度不足</div><div class="tag-item flaw">应急场景的应对方案完整度有欠缺，未提及预埋快速开关、统一交付checklist这类可落地的团队级优化动作</div></div>
+                <div class="tag-box"><h4>提升与改进建议</h4><div class="tag-item tip">后续梳理项目经历时主动补充各环节的量化指标，明确标注效率提升比例、故障恢复时长、业务收益增量等核心数据，强化项目经历的说服力</div><div class="tag-item tip">针对过往负责的重点项目进一步复盘深挖，明确自身角色权责、遇到的突发问题及兜底处理逻辑、方案失败后的备选落地路径等细节，补齐项目描述的信息缺口</div><div class="tag-item tip">针对性补充Spring框架、MySQL索引、JVM相关的底层技术细节学习，结合实际业务场景落地调优动作，积累具象的实操案例提升技术深度</div><div class="tag-item tip">完善岗位认知与职业规划相关内容的具象度，结合后端开发岗位的晋升评审标准、自身期望深耕的分布式高可用细分技术方向明确落地路径，强化岗位适配度</div><div class="tag-item tip">梳理跨团队协作、临时需求应急上线等场景的全流程优化方案，补充预埋功能开关、统一研发交付校验清单这类实操兜底措施的落地思路，进一步提升方案的完整度</div></div>
+            </div>
+        </div>
+
+        <div class="details-section">
+            <h2>🔍 逐题深度复盘</h2>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">自我介绍</div>
+                    <span class="badge badge-high">88 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 用三个词概括一下你自己，并分别用一个具体的项目经历来证明。</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">回答逻辑高度结构化，用三个精准特质分别匹配真实项目场景，既覆盖故障排查、跨部门协作、多角色协同等后端核心工作场景，每个实例都明确对应特质的行为动作，技术和业务落地细节清晰，岗位适配度高。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">所有项目经历未补充具体量化结果数据，比如故障恢复时长降低比例、流水线落地后的效率提升数值、demo上线后的业务收益，部分技术方案的具体优化细节可以更深入。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">后续阐述可以补充STAR法则的完整背景与量化业务结果，比如严谨对应的队列方案落地后故障导致的任务丢失率降至0%，务实对应的转视频流水线落地后跨部门对接周期缩短30%，善协同对应的demo落地后项目迭代效率提升40%，进一步强化回答的说服力。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">自我认知问题</div>
+                    <span class="badge badge-high">90 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 如果在团队合作中，你的意见和其他人产生了严重分歧，你会怎么做？</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">回答逻辑完整务实，体现了成熟的团队协作意识，从倾听溯源、目标对齐区分原则性与灵活性，到结合真实项目案例佐证处理方式，最后明确无法达成共识的兜底方案，行为链路清晰且符合团队协作的正向准则，充分展现出候选人具备合格后端开发人员应有的冲突处理素养。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">所举的分镜项目分歧案例描述偏泛化，没有明确说明最终达成的折中方案具体内容、落地后取得的实际效果数据，对技术风险不可让步的判定维度也没有进一步具象化说明，细节饱满度尚有不足。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">可以补充该分镜项目分歧最终落地的折中方案具体细节，以及方案落地后核心指标的正向变化数据，同时补充说明你判定不可让步技术风险的具体考量维度，进一步强化回答的说服力与专业度。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">STAR经历深挖题</div>
+                    <span class="badge badge-high">88 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 用 STAR 法则描述一次你在资源（时间或人力）极度受限的情况下完成任务的经历。</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">候选人严格遵循STAR法则完整覆盖了资源极度受限场景下的任务全链路描述，背景清晰明确，动作拆解务实且贴合后端开发场景，核心目标落地结果明确，体现了优秀的需求优先级判断能力、风险规避意识与跨角色协作效率意识。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">缺少具体量化数据支撑动作效果，未提及遇到的具体突发问题及对应兜底处理细节，未补充demo后续落地产生的延伸业务价值。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">后续可以补充如砍掉的具体非功能占原需求的比例、简易调度队列支撑的并发处理量级、验收时现场演示的流畅度相关量化数据，同时补充过程中遇到的小风险及处置细节，再增加该demo后续为团队带来的业务效率提升相关延伸结果，进一步强化经历的说服力。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">STAR经历深挖题</div>
+                    <span class="badge badge-high">82 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 讲一个你曾经做过的项目，但最终结果并不如你所愿，你从中学到了什么？</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">回答基本符合STAR经历深挖题的要求，清晰点明了项目优化的目标、原定方案、未达预期的实际结果，也梳理出了对应的核心复盘收获，逻辑通顺，能够体现出候选人具备基础的项目复盘意识，明确区分工程优化边界和底层模型能力边界的认知，相关技术表述贴合后端生成类项目的实际场景。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">缺少项目背景的前置交代，没有明确自己在项目中承担的具体角色权责，未给出方案尝试过程中的具体量化效果数据，也没有提及后续落地的备选方案具体形态，对技术选型失败的细节挖掘不足。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">严格按照STAR结构补全项目背景信息，明确自己在该优化项目中的具体职责，补充诸如优化前后视频连贯性指标的具体变化数值、尝试过的多版提示词方案细节等内容，同时说明后续准备的具体备选技术方案是什么，进一步强化回答的可信度与专业深度。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">岗位行业认知题</div>
+                    <span class="badge badge-high">88 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 你认为一个优秀的后端工程师，除了写好代码，还需要具备哪些核心能力？</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">候选人从风险预判、故障排查、跨角色协同、成本权衡、技术迭代五个维度输出认知，覆盖了后端工程师从研发前到上线后、从技术到业务的全链路核心能力，逻辑分层清晰，每个点都精准命中后端岗位的核心职责边界，对隐性技术风险、过度设计等行业常见痛点的认知到位。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">每个能力点都只停留在概念表述层面，没有结合自身实操案例给出具象的落地动作，缺少针对任意一个核心能力的场景化佐证，比如没有举例说明过往如何落地限流预案、如何通过问题排查把故障止损时间压缩到分钟级这类实操细节，对部分能力的阐述不够深入，比如成本意识部分没有提及资源利用率、降本量化指标这类更具象的判断维度。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">后续作答可以在每个核心能力点后面补充1个对应的过往真实落地场景，比如讲风险预判时可以举例「之前在做大促活动前提前压测识别到热点商品一致性风险，通过提前增设本地缓存+降级策略，最终大促期间零超卖问题」，用具象的业务结果锚定能力的真实性，让回答更有说服力。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">专业实操题</div>
+                    <span class="badge badge-high">82 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 在 Spring 框架中，Bean 的生命周期是怎样的？作用域有哪些？</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">整体回答框架清晰，覆盖了Bean生命周期的核心流转阶段以及主流的Bean作用域分类，也补充了singleton和prototype两种核心作用域的基础创建规则，基础知识点掌握比较扎实。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">生命周期描述不够完整精准，缺少BeanNameAware、BeanClassLoaderAware等具体Aware子类说明，也未明确初始化与销毁方法的三种具体实现方式（接口、注解、配置指定），同时未说明不同作用域在依赖注入场景下的坑点，技术深度不足。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">后续可以补充生命周期各阶段对应的具体回调接口执行细节，列举初始化、销毁三种实现方式的示例场景，同时补充不同作用域搭配使用时的常见问题比如单例注入原型Bean的失效问题，进一步提升回答的专业深度。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">专业实操题</div>
+                    <span class="badge badge-high">92 分</span>
+                    
+                </div>
+                <div class="q-text">Q: MySQL 的索引底层为什么用 B+ 树而不是 B 树或红黑树？</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">回答逻辑清晰完整，精准覆盖了三类数据结构的核心差异点：点明红黑树作为二叉树层高过高、磁盘IO代价大的本质缺陷，厘清了B树全节点存储索引+数据导致单页索引量少、树身高的问题，同时完整阐述了B+树非叶子节点仅存索引、树更矮IO次数更少、叶子节点链表适配范围查询的核心优势，也主动提及了B+树等值查询略多一次遍历的 tradeoff 认知，核心考点全部命中。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">未补充具象量化的场景数据支撑，比如未说明InnoDB默认页大小16KB的前提下，单页可存储的索引条目量级对应的树高仅需3-4层即可支撑千万级数据，也没有提及B树在范围查询时需要遍历跳转多个分支节点的额外开销，对比维度可以更细致。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">可以补充具象的量化数值增强说服力，同时结合InnoDB实际使用场景补充聚簇索引的特性关联说明，进一步夯实回答的专业深度，也可补充说明B+树的顺序特性更适配磁盘预读的空间局部性原理，进一步强化论证的严谨性。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">专业实操题</div>
+                    <span class="badge badge-high">88 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 谈谈 JVM 的内存模型以及垃圾回收机制。</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">整体回答覆盖了JVM内存模型的核心区域划分、线程私有/共享属性、主流垃圾回收判定逻辑、常见GC算法特性以及主流回收器的适用方向，对面试官追加的针对性问题也做出了准确呼应，知识点掌握全面，逻辑条理清晰，能够准确区分不同内存区域的特性和GC算法的优劣取舍。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">部分技术细节未做更深层次的细化展开，比如未提及新生代划分Eden和Survivor区的比例细节、可达性分析的根枚举范围、GC算法对应的不同回收器的具体参数调优相关落地经验，也没有结合实际业务场景的JVM调优实战案例来佐证知识点的落地应用。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">后续可以补充结合实际工作中遇到的OOM、STW过长等线上问题的排查调优实战经验，把知识点和真实业务场景下的问题解决过程结合阐述，同时可以补充提及如卡表、写屏障等为了解决GC过程中并发标记问题的底层辅助机制，进一步提升回答的深度和实操参考性。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">职业规划&稳定性题</div>
+                    <span class="badge badge-high">90 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 如果在公司工作两年后，还没有得到晋升，你会怎么打算？</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">回答逻辑严谨，呈现了先内部积极复盘、再针对性行动、最后理性决策的递进式思路，同时锚定成长优先的核心职业诉求，既体现了主动性与解决问题的意识，也传递了合理的职业稳定性预期，匹配后端开发岗位对员工务实、自驱的核心要求。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">没有结合后端开发岗位的具体场景补充可落地的细节，比如沟通时会参考哪些维度的晋升评审标准、沉淀技术成果的具体方向没有具象化，回答的岗位适配度可以进一步强化。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">后续回答可以补充后端岗位相关的具象动作，比如和主管对齐部门晋升对后端工程师的架构设计、性能优化、技术协作等维度的评审要求，主动认领中间件迭代、核心链路性能攻坚这类重难点后端任务，让回答更有岗位针对性和说服力。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">压力思辨题</div>
+                    <span class="badge badge-high">90 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 如果上线前一小时，产品经理非要临时加一个非核心需求，你加不加？为什么？</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">回答逻辑严谨，优先级判断清晰，充分锚定上线前核心目标是保障版本稳定性，既明确拒绝了无评估的直接改动，又给出了跨角色协作的可落地处理路径，体现了成熟的后端研发风险管控意识和团队协作思维，符合后端开发工程师应对上线风险场景的核心能力要求。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">未提及临时需求若执意上线时可采用的具体技术兜底措施，比如快速开关预埋、核心链路回归的极简校验项等实操细节，也未明确共同决策的相关方具体覆盖哪些角色，完整度稍有欠缺。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">补充可落地的技术兜底方案细节，明确共同决策的相关方覆盖产品、测试、运维、技术负责人等角色，同时可补充过往类似场景的实际处置案例来强化回答的说服力。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">压力思辨题</div>
+                    <span class="badge badge-high">90 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 你辛辛苦苦加班了一个月赶出来的项目，上线后数据很差，老板问你责任在谁，你怎么回答？</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">候选人整体应对压力思辨题的逻辑非常完备，全程没有出现推诿责任的心态，始终以解决问题、协同推进业务为核心，面对三次递进式的追问都能给出针对性的妥帖应答：首先第一反应主动提出协同复盘，客观区分技术交付和业务预期的边界，后续面对极端追责场景也能爽快认领自身疏漏、给出明确可落地的补救和流程优化方案，针对非技术责任场景也能做到拿实锤佐证不甩锅，同时主动配合跨角色同事推进根因定位，完全符合后端开发岗位对责任心、问题闭环能力、团队协作意识的核心要求。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">回答中没有提及在面向老板汇报不同根因的情况时，针对技术侧的佐证材料可以提前做规整的汇总清单、同步给相关协作方对齐口径后再同步老板，避免出现信息差导致的不必要误会，也没有提及在后续跨角色协作里可以主动推动把埋点校验环节纳入团队统一的研发交付checklist，把个人层面的优化动作升级为团队规范。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">后续应答可以补充面向老板同步信息时的前置对齐动作，同时把个人层面的自查优化方案升级为可落地的团队公共流程规范的相关表述，进一步凸显自身的团队主人翁意识，也让整个回答的完整度更高。</div></div>
+                </div>
+            </div>
+            
+            <div class="glass-card detail-card">
+                <div class="detail-header">
+                    <div class="detail-category">候选人反问环节</div>
+                    <span class="badge badge-high">88 分</span>
+                    
+                </div>
+                <div class="q-text">Q: 如果给你发 Offer，你希望在这份工作中获得什么？</div>
+                <div class="analysis-grid">
+                    <div class="analysis-item"><div class="a-label">客观点评</div><div class="a-content">回答导向清晰，明确聚焦后端核心能力打磨与AI场景接触的双重成长诉求，同时主动提出需要及时反馈校准成长路径，体现出候选人目标明确、注重务实成长的特质，诉求与后端岗位的技术发展方向匹配度较高。</div></div>
+                    <div class="analysis-item"><div class="a-label">不当之处</div><div class="a-content flaw">未具象说明期望深耕的分布式高可用具体技术方向，也未阐述自身对AI相关业务场景的具体认知与关联准备，回答的颗粒度偏浅。</div></div>
+                    <div class="analysis-item"><div class="a-label">改进建议</div><div class="a-content tip">后续可以补充明确自己想要深耕的分布式高可用细分技术领域（如微服务治理、分布式事务等），同时结合自身过往技术积累说明希望对接AI场景的具体切入点，进一步强化回答的说服力与匹配度。</div></div>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+
+    <script>
+        const overallScore = 88;
+        const qTitles = ['第1题\n自我介绍', '第2题\n自我认知问题', '第3题\nSTAR经历深挖题', '第4题\nSTAR经历深挖题', '第5题\n岗位行业认知题', '第6题\n专业实操题', '第7题\n专业实操题', '第8题\n专业实操题', '第9题\n职业规划&稳定性题', '第10题\n压力思辨题', '第11题\n压力思辨题', '第12题\n候选人反问环节'];
+        const qScores = [88, 90, 88, 82, 88, 82, 92, 88, 90, 90, 90, 88];
+
+        const scoreChart = echarts.init(document.getElementById('scoreChart'));
+        function createRingSeries(radiusArr, color, trackColor, startAngle) {
+            return [
+                { type: 'pie', radius: radiusArr, silent: true, label: { show: false }, data: [{ value: 100, itemStyle: { color: trackColor } }] },
+                { type: 'pie', radius: radiusArr, startAngle: startAngle, label: { show: false }, data: [{ value: overallScore, itemStyle: { color: color, borderRadius: 8 } }, { value: 100 - overallScore, itemStyle: { color: 'transparent' } }] }
+            ];
+        }
+        scoreChart.setOption({
+            backgroundColor: 'transparent',
+            title: { text: overallScore.toString(), subtext: '综合得分', left: 'center', top: 'center', textStyle: { fontSize: 46, fontWeight: '900', color: '#111827' }, subtextStyle: { fontSize: 14, color: '#6B7280', fontWeight: '500' } },
+            series: [
+                ...createRingSeries(['65%', '78%'], '#10B981', '#E5EDE8', 90),
+                ...createRingSeries(['45%', '55%'], '#34D399', '#ECFDF5', 180),
+                ...createRingSeries(['25%', '35%'], '#059669', '#F0FDF4', 270)
+            ]
+        });
+
+        const barChart = echarts.init(document.getElementById('barChart'));
+        barChart.setOption({
+            backgroundColor: 'transparent',
+            tooltip: { trigger: 'axis', backgroundColor: '#FFFFFF', borderColor: '#E5E7EB', textStyle: { color: '#111827' } },
+            grid: { left: '3%', right: '4%', bottom: '5%', top: '15%', containLabel: true },
+            xAxis: { type: 'category', data: qTitles, axisLine: { lineStyle: { color: '#E5E7EB' } }, axisLabel: { color: '#6B7280', interval: 0, fontSize: 11, fontWeight: '500', margin: 12 }, axisTick: { show: false } },
+            yAxis: { type: 'value', max: 100, splitLine: { lineStyle: { color: '#F3F4F6' } }, axisLabel: { color: '#6B7280' } },
+            series: [{ data: qScores, type: 'bar', barWidth: '35%', itemStyle: { borderRadius: [6, 6, 0, 0], color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#059669' }, { offset: 1, color: 'rgba(52, 211, 153, 0.2)' }]) }, label: { show: true, position: 'top', color: '#111827', fontWeight: 'bold', formatter: '{c}' } }]
+        });
+
+        window.addEventListener('resize', () => { scoreChart.resize(); barChart.resize(); });
+    </script>
+</body>
+</html>
