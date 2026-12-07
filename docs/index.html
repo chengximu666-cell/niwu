@@ -677,6 +677,20 @@
 
   function nl2br(s){ return String(s).replace(/\n/g, '<br>'); }
 
+  function cjkCount(s){ return (String(s).match(/[\u4e00-\u9fa5]/g) || []).length; }
+
+  function isQuestionText(t){
+    const s = String(t || '').replace(/\s/g, '');
+    if (s.length < 8 || s.length > 300) return false;
+    if (cjkCount(s) < 6) return false;
+    return /[？?吗呢]/.test(s) || s.length >= 16;
+  }
+
+  function isUsefulText(t, minCjk){
+    const s = String(t || '').replace(/\s/g, '');
+    return s.length >= 6 && cjkCount(s) >= (minCjk || 6) && !/^[a-zA-Z0-9\s\p{P}]+$/u.test(s);
+  }
+
   function interviewerSystem(){
     const modeText = state.mode === 'specialized'
       ? '本次为专项训练：围绕「' + (state.tags[0] || '核心能力') + '」等能力标签做高强度追问，每题都要压到具体细节。'
@@ -692,9 +706,21 @@
   }
 
   async function aiFirstQuestion(){
+    const ask = '现在是面试开场。请直接提出第 1 题：优先考察与「' + state.position + '」最相关的真实经历；若岗位要求较高可直接进入项目深挖。只输出题目本身，不要寒暄、不要编号，不超过 80 字。';
+    for (let i = 0; i < 2; i++){
+      try {
+        const text = await callLLM(interviewerSystem(), [{ role: 'user', content: ask }], { temperature: 0.7 });
+        const q = text.replace(/^["“「]|["”」]$/g, '').trim();
+        if (isQuestionText(q)) return q;
+      } catch (e){ if (i === 1) return ''; }
+    }
+    return '';
+  }
+
+  async function aiNextQuestion(){
     const text = await callLLM(interviewerSystem(), [{
       role: 'user',
-      content: '现在是面试开场。请直接提出第 1 题：优先考察与「' + state.position + '」最相关的真实经历；若岗位要求较高可直接进入项目深挖。只输出题目本身，不要寒暄、不要编号，不超过 80 字。'
+      content: '基于本场面试已有的问答：\n' + pastQaText(4) + '\n\n请提出下一道问题，必须与上面的回答相关或切换到未考察的维度。只输出题目本身，不超过 80 字。'
     }], { temperature: 0.7 });
     return text.replace(/^["“「]|["”」]$/g, '').trim();
   }
@@ -855,7 +881,10 @@
 
     if (session.records.length >= session.total){ await finish(); return; }
     let next = String(fb.next_question || '').trim();
-    if (!next){
+    if (!isQuestionText(next)){
+      try { next = await aiNextQuestion(); } catch (e){ next = ''; }
+    }
+    if (!isQuestionText(next)){
       const fallbackQs = buildQuestions(state.position, state.tags);
       next = fallbackQs[session.index % fallbackQs.length];
     }
@@ -971,7 +1000,7 @@
       }], { temperature: 0.7 });
     } catch (e){ q = null; }
     typing.remove();
-    if (!q) q = '你好，我是你的职业规划导师。我会先了解你的背景与偏好，再给出岗位匹配报告。先说说你目前在学什么专业，或者平时最喜欢捣鼓些什么？';
+    if (!isUsefulText(q, 6)) q = '你好，我是你的职业规划导师。我会先了解你的背景与偏好，再给出岗位匹配报告。先说说你目前在学什么专业，或者平时最喜欢捣鼓些什么？';
     careerSession.history.push({ role: 'assistant', content: q });
     pushMsg('ai', nl2br(escHtml(q)));
     session.busy = false;
@@ -997,7 +1026,7 @@
       }]), { temperature: 0.7 });
     } catch (e){ q = null; }
     typing.remove();
-    if (!q){
+    if (!isUsefulText(q, 5)){
       const fallback = [
         '能具体讲一件你真正做过的事吗？课程项目、实习、社团活动都行，重点说你负责的部分。',
         '做这件事时你更享受哪一步：把方案想清楚、把东西做出来，还是推动别人一起落地？',
