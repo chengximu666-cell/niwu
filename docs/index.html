@@ -1102,15 +1102,14 @@
   }
 
   /* ---------------- 职业探索：AI 导师自适应追问 + 岗位匹配 ---------------- */
-  const CAREER_TOTAL = 4;
-  const careerSession = { round: 0, history: [], quality: [] };
+  const careerSession = { round: 0, total: 9, history: [], quality: [] };
 
   function escHtml(s){
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
   function careerSystem(){
-    return '你是一位有 12 年经验的职业规划导师，服务过 800+ 应届生与转行者，熟悉互联网、消费、金融、设计等行业的岗位地图与用人标准。你的任务是通过对话判断对方的专业背景、真实经历、工作偏好与明确排斥的方向，最终给出可执行的岗位推荐。\n规则：\n1. 每轮只问 1 个问题，最多 2 句话，必须基于对方上一轮回答中的具体信息追问（追问细节、结果、感受或取舍），禁止连续问同类型问题。\n2. 信息足够时自然收尾，不要提前透露对话轮数。\n3. 语气专业、平等，不吹捧、不空泛鼓励，像真实的咨询顾问。\n4. 正常对话只输出你要说的话，不要解释、不要 markdown、不要加引号；当被要求输出 JSON 时按 JSON 输出。';
+    return '你是一位有 12 年经验的职业规划导师，服务过 800+ 应届生与转行者，熟悉互联网、消费、金融、设计等行业的岗位地图与用人标准。你的任务是通过对话判断对方的专业背景、真实经历、工作偏好与明确排斥的方向，最终给出可执行的岗位推荐。\n规则：\n1. 每轮只问 1 个问题，最多 2 句话，必须基于对方上一轮回答中的具体信息追问（追问细节、结果、感受或取舍），禁止连续问同类型问题；同一类信息最多追问 2 次，之后必须换维度（经历、能力、偏好、排斥、工作环境适配、职业规划）。\n2. 全程只做提问与追问，不要提前收尾、不要给结论，也不要透露还剩几轮。\n3. 语气专业、平等，不吹捧、不空泛鼓励，像真实的咨询顾问。\n4. 正常对话只输出你要说的话，不要解释、不要 markdown、不要加引号；当被要求输出 JSON 时按 JSON 输出。';
   }
 
   function openCareer(){
@@ -1126,6 +1125,7 @@
     answerEl.placeholder = '正在准备第一个问题…';
     sendBtn.disabled = true;
     careerSession.round = 0; careerSession.history = []; careerSession.quality = [];
+    careerSession.total = 8 + Math.floor(Math.random() * 3);
     session.busy = true; session.scores = []; session.records = [];
     chatProgress.textContent = '对话 1';
     fit();
@@ -1175,7 +1175,7 @@
     careerSession.round += 1;
     session.busy = true; sendBtn.disabled = true; answerEl.disabled = true;
     const tooThin = isInvalidAnswer(text) || String(text).replace(/\s/g, '').length < 10;
-    if (careerSession.round >= CAREER_TOTAL){
+    if (careerSession.round >= careerSession.total){
       if (tooThin) careerSession.quality.push({ round: careerSession.round, quality: '无效', reason: '回答过短或未正面回应问题' });
       else careerSession.quality.push({ round: careerSession.round, quality: '未知', reason: '' });
       await finishCareer(); return;
@@ -1195,10 +1195,17 @@
     if (!isUsefulText(q, 5)){
       const fallback = [
         '能具体讲一件你真正做过的事吗？课程项目、实习、社团活动都行，重点说你负责的部分。',
+        '这件事最后拿到了什么结果？有没有可以量化的数字或前后对比？',
+        '过程中遇到的最大阻力是什么？你当时怎么处理？',
         '做这件事时你更享受哪一步：把方案想清楚、把东西做出来，还是推动别人一起落地？',
-        '最后一个问题：第一份工作你更想偏技术、偏业务还是偏创意？有没有明确不想碰的方向？'
+        '和同伴或老师合作时，你通常承担什么角色？有没有出现过分歧，怎么解决的？',
+        '你平时通过什么方式补新知识？最近自学的一个东西是什么，学到什么程度？',
+        '你更适应节奏快、变化多的环境，还是流程清晰、可预期的环境？',
+        '第一份工作你更想偏技术、偏业务还是偏创意？有没有明确不想碰的方向？',
+        '未来三年你希望自己成长为什么样的人？更看重能力积累还是结果产出？',
+        '最后，你有没有想反过来问我的问题？'
       ];
-      q = fallback[careerSession.round - 1] || '聊聊你未来三年希望成长为什么样的人。';
+      q = fallback[careerSession.round - 1] || '聊聊你做过的最有成就感的一件事。';
     }
     careerSession.history.push({ role: 'assistant', content: q });
     pushMsg('ai', nl2br(escHtml(q)));
@@ -1239,7 +1246,7 @@
       : '未记录';
     try {
       const dialogue = careerSession.history.map(m => (m.role === 'user' ? '用户：' : '导师：') + m.content).join('\n');
-      const prompt = '以下是 ' + CAREER_TOTAL + ' 轮职业探索对话：\n' + dialogue
+      const prompt = '以下是 ' + careerSession.total + ' 轮职业探索对话：\n' + dialogue
         + '\n\n系统已检测到的回答质量：' + qualityText + '（未标注的请自行判断）'
         + '\n\n可选岗位库（只能从中选择）：' + jobCatalog()
         + '\n\n请先评估本次对话的信息完整度，再输出岗位匹配报告 JSON：{"info_quality":"充分|一般|不足","quality_note":"80-140字，指出哪几轮回答模糊或无效、对结论可信度的影响，以及一条改进建议","ability_tags":["5-6个，能力与倾向混合，不要纯性格词；信息不足时标注「待验证」"],"profile":"① 综合基础判断：…\\n② 优势研判：…\\n③ 短板与风险：…\\n④ 适配的工作风格与团队：…\\n⑤ 整体定位：…（每段 100-150 字，必须引用用户原话）","matches":[{"position":"岗位名","score":整数,"fit":"匹配分析100-150字，结合用户原话说明为什么匹配","gap":"差距分析80-130字，指出缺失的经历或能力","next":"落地建议80-130字，给出 3 个月内可执行的动作"}]}'
