@@ -172,6 +172,9 @@
   .profile{background:#fff;border:1px solid var(--border);border-radius:18px;padding:26px 30px;
     font-size:14px;line-height:2;color:#374151;white-space:pre-wrap;margin-bottom:24px;
     box-shadow:0 4px 14px rgba(0,0,0,.03);}
+  .quality-note{background:#FFFBEB;border:1px solid #FDE68A;border-radius:16px;padding:16px 20px;margin-bottom:20px;box-shadow:0 4px 14px rgba(0,0,0,.03);}
+  .quality-note b{display:block;font-size:13px;font-weight:800;color:#92400E;margin-bottom:6px;}
+  .quality-note p{margin:0;font-size:13px;line-height:1.85;color:#A16207;}
   .match{background:#fff;border:1px solid var(--border);border-radius:18px;padding:24px 28px;
     margin-bottom:18px;box-shadow:0 4px 14px rgba(0,0,0,.03);}
   .match-top{display:flex;align-items:center;gap:16px;margin-bottom:14px;}
@@ -1085,14 +1088,14 @@
 
   /* ---------------- 职业探索：AI 导师自适应追问 + 岗位匹配 ---------------- */
   const CAREER_TOTAL = 4;
-  const careerSession = { round: 0, history: [] };
+  const careerSession = { round: 0, history: [], quality: [] };
 
   function escHtml(s){
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
   function careerSystem(){
-    return '你是一位有 12 年经验的职业规划导师，服务过 800+ 应届生与转行者，熟悉互联网、消费、金融、设计等行业的岗位地图与用人标准。你的任务是通过对话判断对方的专业背景、真实经历、工作偏好与明确排斥的方向，最终给出可执行的岗位推荐。\n规则：\n1. 每轮只问 1 个问题，最多 2 句话，必须基于对方上一轮回答中的具体信息追问（追问细节、结果、感受或取舍），禁止连续问同类型问题。\n2. 信息足够时自然收尾，不要提前透露对话轮数。\n3. 语气专业、平等，不吹捧、不空泛鼓励，像真实的咨询顾问。\n4. 只输出你要说的话，不要解释、不要 markdown、不要加引号。';
+    return '你是一位有 12 年经验的职业规划导师，服务过 800+ 应届生与转行者，熟悉互联网、消费、金融、设计等行业的岗位地图与用人标准。你的任务是通过对话判断对方的专业背景、真实经历、工作偏好与明确排斥的方向，最终给出可执行的岗位推荐。\n规则：\n1. 每轮只问 1 个问题，最多 2 句话，必须基于对方上一轮回答中的具体信息追问（追问细节、结果、感受或取舍），禁止连续问同类型问题。\n2. 信息足够时自然收尾，不要提前透露对话轮数。\n3. 语气专业、平等，不吹捧、不空泛鼓励，像真实的咨询顾问。\n4. 正常对话只输出你要说的话，不要解释、不要 markdown、不要加引号；当被要求输出 JSON 时按 JSON 输出。';
   }
 
   function openCareer(){
@@ -1107,7 +1110,7 @@
     answerEl.value = ''; answerEl.disabled = true;
     answerEl.placeholder = '正在准备第一个问题…';
     sendBtn.disabled = true;
-    careerSession.round = 0; careerSession.history = [];
+    careerSession.round = 0; careerSession.history = []; careerSession.quality = [];
     session.busy = true; session.scores = []; session.records = [];
     chatProgress.textContent = '对话 1';
     fit();
@@ -1136,21 +1139,44 @@
     scrollBottom();
   }
 
+  async function askCareerTurn(){
+    const raw = await callLLM(careerSystem(), careerSession.history.concat([{
+      role: 'user',
+      content: '（系统指令，不要复述）先判断用户上一条回答的信息质量：有效（有具体背景/动作/结果）、模糊（空泛口号、没有具体事实或结果）、无效（答非所问、乱码、只有数字或标点、明显敷衍）。'
+        + '若为无效：question 要礼貌指出没有获取到有效信息，并把同一个问题换一种更具体的问法重新提出。'
+        + '若为模糊：question 要针对缺失的细节追问，逼近具体事实。'
+        + '若为有效：基于回答提出下一个问题。'
+        + '只输出 JSON：{"quality":"有效|模糊|无效","quality_reason":"30 字内说明判断依据","question":"你要说的话，不超过 60 字"}'
+    }]), { temperature: 0.5 });
+    try {
+      const j = parseJSON(raw);
+      if (j && j.question) return j;
+    } catch (e){}
+    return { quality: '', quality_reason: '', question: raw };
+  }
+
   async function handleCareerAnswer(text){
     careerSession.history.push({ role: 'user', content: text });
     careerSession.round += 1;
     session.busy = true; sendBtn.disabled = true; answerEl.disabled = true;
-    if (careerSession.round >= CAREER_TOTAL){ await finishCareer(); return; }
+    const tooThin = isInvalidAnswer(text) || String(text).replace(/\s/g, '').length < 10;
+    if (careerSession.round >= CAREER_TOTAL){
+      if (tooThin) careerSession.quality.push({ round: careerSession.round, quality: '无效', reason: '回答过短或未正面回应问题' });
+      else careerSession.quality.push({ round: careerSession.round, quality: '未知', reason: '' });
+      await finishCareer(); return;
+    }
 
     const typing = pushTyping();
-    let q = null;
-    try {
-      q = await callLLM(careerSystem(), careerSession.history.concat([{
-        role: 'user',
-        content: '（系统指令，不要复述）这是第 ' + careerSession.round + ' 轮回答之后。请基于上面的回答提出下一个问题，只能输出问题本身，不超过 60 字。'
-      }]), { temperature: 0.7 });
-    } catch (e){ q = null; }
+    let turn = null;
+    try { turn = await askCareerTurn(); } catch (e){ turn = null; }
     typing.remove();
+
+    const validQ = ['有效', '模糊', '无效'].indexOf(String((turn && turn.quality) || '')) >= 0;
+    let quality = validQ ? String(turn.quality) : (tooThin ? '无效' : '未知');
+    if (tooThin && quality === '有效') quality = '无效';
+    careerSession.quality.push({ round: careerSession.round, quality: quality, reason: String((turn && turn.quality_reason) || '') });
+
+    let q = turn && turn.question ? String(turn.question) : '';
     if (!isUsefulText(q, 5)){
       const fallback = [
         '能具体讲一件你真正做过的事吗？课程项目、实习、社团活动都行，重点说你负责的部分。',
@@ -1193,14 +1219,19 @@
     session.busy = true; sendBtn.disabled = true; answerEl.disabled = true;
     const typing = pushTyping();
     let rep = null;
+    const qualityText = careerSession.quality.length
+      ? careerSession.quality.map(x => '第' + x.round + '轮：' + x.quality + (x.reason ? '（' + x.reason + '）' : '')).join('；')
+      : '未记录';
     try {
       const dialogue = careerSession.history.map(m => (m.role === 'user' ? '用户：' : '导师：') + m.content).join('\n');
       const prompt = '以下是 ' + CAREER_TOTAL + ' 轮职业探索对话：\n' + dialogue
+        + '\n\n系统已检测到的回答质量：' + qualityText + '（未标注的请自行判断）'
         + '\n\n可选岗位库（只能从中选择）：' + jobCatalog()
-        + '\n\n请输出岗位匹配报告 JSON：{"ability_tags":["5-6个，能力与倾向混合，不要纯性格词"],"profile":"① 综合基础判断：…\\n② 优势研判：…\\n③ 短板与风险：…\\n④ 适配的工作风格与团队：…\\n⑤ 整体定位：…（每段 90-140 字，必须引用用户原话）","matches":[{"position":"岗位名","score":整数50-95,"fit":"匹配分析100-150字，结合用户原话说明为什么匹配","gap":"差距分析80-130字，指出缺失的经历或能力","next":"落地建议80-130字，给出 3 个月内可执行的动作"}]}'
-        + '\n要求：3 个岗位按匹配度从高到低；分数要拉开差距，不要三个落在同一区间；fit/gap 必须针对该岗位的真实要求，禁止通用套话。';
+        + '\n\n请先评估本次对话的信息完整度，再输出岗位匹配报告 JSON：{"info_quality":"充分|一般|不足","quality_note":"80-140字，指出哪几轮回答模糊或无效、对结论可信度的影响，以及一条改进建议","ability_tags":["5-6个，能力与倾向混合，不要纯性格词；信息不足时标注「待验证」"],"profile":"① 综合基础判断：…\\n② 优势研判：…\\n③ 短板与风险：…\\n④ 适配的工作风格与团队：…\\n⑤ 整体定位：…（每段 100-150 字，必须引用用户原话）","matches":[{"position":"岗位名","score":整数,"fit":"匹配分析100-150字，结合用户原话说明为什么匹配","gap":"差距分析80-130字，指出缺失的经历或能力","next":"落地建议80-130字，给出 3 个月内可执行的动作"}]}'
+        + '\n评分规则（严格执行）：分数范围 35-92，按对话中的真实证据打分，证据越弱分越低；信息完整度为「不足」时最高不超过 65 分，「一般」时最高不超过 80 分；三个岗位的分数不得都高于 70，必须有明显梯度；evidence 不足的岗位在 fit 中直接说明「目前没有相关经历支撑」。'
+        + '\n要求：3 个岗位按匹配度从高到低；fit/gap 必须针对该岗位的真实要求，禁止通用套话。';
       const text = await callLLM('你是一位资深职业规划师与招聘专家，熟悉各行业岗位的真实工作内容与用人标准。分析必须具体、可执行，拒绝空话。只输出合法 JSON，字符串内换行用 \\n 转义。',
-        [{ role: 'user', content: prompt }], { temperature: 0.5 });
+        [{ role: 'user', content: prompt }], { temperature: 0.4 });
       rep = parseJSON(text);
       if (!rep || !Array.isArray(rep.matches) || !rep.matches.length) rep = null;
     } catch (e){ rep = null; }
@@ -1208,13 +1239,17 @@
 
     if (!rep){ finishCareerLocal(); return; }
 
+    const infoQuality = ['充分', '一般', '不足'].indexOf(String(rep.info_quality || '')) >= 0 ? String(rep.info_quality) : '一般';
+    const cap = infoQuality === '不足' ? 65 : infoQuality === '一般' ? 80 : 92;
     const tags = (rep.ability_tags || []).slice(0, 6);
     const matches = rep.matches.slice(0, 3).map(m => ({
       position: String(m.position || '待定岗位'),
-      score: Math.max(40, Math.min(98, Math.round(Number(m.score) || 60))),
+      score: Math.max(30, Math.min(cap, Math.round(Number(m.score) || 55))),
       fit: String(m.fit || ''), gap: String(m.gap || ''), next: String(m.next || '')
     }));
-    renderCareerReport(tags, String(rep.profile || ''), matches);
+    renderCareerReport(tags, String(rep.profile || ''), matches, {
+      info_quality: infoQuality, quality_note: String(rep.quality_note || '')
+    });
   }
 
   function finishCareerLocal(){
@@ -1261,11 +1296,19 @@
       + '④ 适配风格：适合有明确带教机制、反馈频率高的团队，能在结构化流程中快速补齐方法论。\n'
       + '⑤ 整体定位：方向判断成立，但证据链不足，属于「有潜力、需要一次针对性准备」的阶段。';
 
-    renderCareerReport(tags, profile, matches);
+    const bad = careerSession.quality.filter(x => x.quality === '无效' || x.quality === '模糊');
+    const meta = bad.length
+      ? { info_quality: bad.length >= 2 ? '不足' : '一般', quality_note: '第 ' + bad.map(x => x.round).join('、') + ' 轮回答较空泛或未有效回应问题，本次结论的可信度相应下降。建议补充具体经历（做过什么、你的动作、结果数据）后重新测试。' }
+      : { info_quality: '一般', quality_note: '本次为离线评估，信息主要来自对话关键词匹配，建议补充量化结果后重新测试。' };
+    renderCareerReport(tags, profile, matches, meta);
   }
 
-  function renderCareerReport(tags, profile, matches){
-    careerInner.innerHTML = '<div class="tags">'
+  function renderCareerReport(tags, profile, matches, meta){
+    const m0 = meta || {};
+    const noteHtml = m0.quality_note
+      ? '<div class="quality-note"><b>信息完整度：' + escHtml(m0.info_quality || '一般') + '</b><p>' + escHtml(m0.quality_note) + '</p></div>'
+      : '';
+    careerInner.innerHTML = noteHtml + '<div class="tags">'
       + tags.map(t => '<div class="tag-chip">' + escHtml(t) + '</div>').join('')
       + '</div><div class="profile">' + escHtml(profile) + '</div>'
       + matches.map((m, i) => '<div class="match"><div class="match-top">'
