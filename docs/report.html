@@ -418,6 +418,12 @@
       if (!raw) return AI_REPORT;
       const p = JSON.parse(raw);
       if (!p || !p.details || !p.details.length) return AI_REPORT;
+      // 大模型生成的完整报告：直接使用，不再套规则模板
+      if (p.overall && p.overall.overall_summary && p.ability_tags && p.ability_tags.length){
+        p.source = 'ai';
+        p.threshold = p.threshold || 60;
+        return p;
+      }
       const r = heuristicReport(p);
       r.threshold = p.threshold || 60;
       return r;

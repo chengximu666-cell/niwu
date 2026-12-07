@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/llm.js": {
+      "maxDuration": 60
+    }
+  },
+  "regions": ["hkg1"]
+}
