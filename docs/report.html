@@ -496,6 +496,7 @@
       + '<span class="qscore" style="color:' + scoreColor(x.score) + '">' + x.score + '<span style="font-size:12px;font-weight:700;color:#94A3B8;"> 分</span></span>'
       + '</div><div class="qbody">'
       + '<div class="qtext">' + esc(x.question) + '</div>'
+      + (x.answer ? '<details class="ref"><summary>我的原回答</summary><p>' + esc(x.answer) + '</p></details>' : '')
       + '<div class="qrow"><div class="qlabel">客观点评</div><div class="qval">' + esc(x.comment) + '</div></div>'
       + '<div class="qrow"><div class="qlabel">不当之处</div><div class="qval red">' + esc(x.flaws) + '</div></div>'
       + '<div class="qrow"><div class="qlabel">改进建议</div><div class="qval green">' + esc(x.suggestions) + '</div></div>'
@@ -521,8 +522,8 @@
     }
 
     document.getElementById('footnote').textContent = d.source === 'ai'
-      ? '评语与参考要点由豆包大模型基于本批真实作答生成，评分为结构化维度打分，仅供参考。'
-      : '数据来源：本次浏览器会话的作答记录；评语由规则模板生成，仅供参考。';
+      ? '评语与参考要点基于本批真实作答生成，评分为结构化维度打分，仅供参考。'
+      : '数据来源：本次浏览器会话的作答记录；评语由结构化规则生成，仅供参考。';
   })();
 
   /* ---------- 图表 ---------- */

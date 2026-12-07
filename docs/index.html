@@ -333,7 +333,7 @@
         </svg>
       </button>
       <h2 id="pick-title">选择方向</h2>
-      <div class="head-right"><span class="badge-demo">AI 驱动</span></div>
+      <div class="head-right"><span class="badge-demo">在线面试</span></div>
     </div>
 
     <div class="pick">
@@ -368,14 +368,14 @@
         </button>
         <h2 id="chat-title">模拟面试</h2>
         <div class="head-right">
-          <span class="badge-demo" id="chat-progress">第 0 / 0 题</span>
-          <span class="badge-demo">AI 实时出题</span>
+          <span class="badge-demo" id="chat-progress">第 0 题</span>
+          <span class="badge-demo">实时追问</span>
         </div>
       </div>
 
       <div class="chat-body" id="chat-body"></div>
 
-      <div class="chat-tip">Enter 发送，Shift + Enter 换行。题目追问与评分由豆包大模型实时生成。</div>
+      <div class="chat-tip">Enter 发送，Shift + Enter 换行。回答越具体，评分越准确。</div>
 
       <div class="chat-input">
         <textarea id="answer" placeholder="在这里输入你的回答…"></textarea>
@@ -393,7 +393,7 @@
         </svg>
       </button>
       <h2>职业探索 · 岗位匹配报告</h2>
-      <div class="head-right"><span class="badge-demo">AI 深度分析</span></div>
+      <div class="head-right"><span class="badge-demo">岗位匹配</span></div>
     </div>
     <div class="career"><div class="career-inner" id="career-inner"></div></div>
   </div>
@@ -619,11 +619,12 @@
   const answerEl = document.getElementById('answer');
   const sendBtn = document.getElementById('send');
   const chatProgress = document.getElementById('chat-progress');
-  const session = { questions: [], index: 0, scores: [], records: [], busy: false };
+  const session = { questions: [], index: 0, total: 0, current: '', scores: [], records: [], busy: false };
   const careerView = document.getElementById('view-career');
   const careerInner = document.getElementById('career-inner');
   let lastReport = null;
-  const TOTAL_Q = 5;
+  const TOTAL_MIN = 10, TOTAL_MAX = 20;
+  function pickTotal(){ return TOTAL_MIN + Math.floor(Math.random() * (TOTAL_MAX - TOTAL_MIN + 1)); }
 
   /* ---------------- 大模型调用（服务端代理豆包，Key 不落前端） ---------------- */
   const LLM_ENDPOINT = '/api/llm';
@@ -679,9 +680,9 @@
   function interviewerSystem(){
     const modeText = state.mode === 'specialized'
       ? '本次为专项训练：围绕「' + (state.tags[0] || '核心能力') + '」等能力标签做高强度追问，每题都要压到具体细节。'
-      : '本次为全真模拟：' + TOTAL_Q + ' 道题需覆盖自我介绍/动机、项目深挖、专业能力、压力追问、场景应变等不同维度。';
+      : '本次为全真模拟：题目需覆盖自我介绍/动机、项目深挖、专业能力、压力追问、场景应变等不同维度，避免重复。';
     return '你是一位在头部互联网与咨询公司任职 12 年的资深面试官、人才评估专家，主导过 3000+ 场结构化面试，熟悉 STAR 行为面试法与岗位胜任力模型。你正在面试「' + state.position + '」岗位的候选人。' + modeText
-      + '\n硬性要求：\n1. 一次只问一个问题，必须基于候选人上一轮回答里的具体内容追问，禁止连续问同质问题。\n2. 评分对齐该岗位对 1-3 年经验候选人的真实用人标准，百分制且必须拉开区分度：85-95 明显优于同批、75-84 良好、65-74 合格、55-64 偏弱、40-54 不合格；不要因为态度好而抬分。\n3. 点评必须引用候选人原话中的短语，指出缺失的结构要素（背景、目标、个人动作、量化结果、复盘），禁止「多练习」「继续努力」这类空话。\n4. 参考回答要专业、可直接照读，包含行业通行做法、指标口径与合理的数字量级。\n5. 输出必须是合法 JSON，字符串内换行用 \\n 转义，不要 markdown 代码块。';
+      + '\n硬性要求：\n1. 一次只问一个问题，必须基于候选人上一轮回答里的具体内容追问，禁止连续问同质问题。\n2. 评分对齐该岗位对 1-3 年经验候选人的真实用人标准，百分制且必须拉开区分度：85-95 明显优于同批、75-84 良好、65-74 合格、55-64 偏弱、40-54 不合格；不要因为态度好而抬分。\n3. 答非所问必须判 0 分：如果回答与题目完全无关、只输入数字/字母/乱码/标点、复制题目、或明显敷衍（如「不知道」「222」），score 必须为 0，不给同情分。空泛口号、没有任何具体事实的回答不得超过 45 分。\n4. 点评必须引用候选人原话中的短语，指出缺失的结构要素（背景、目标、个人动作、量化结果、复盘），禁止「多练习」「继续努力」这类空话。\n5. 参考回答要专业、可直接照读，包含行业通行做法、指标口径与合理的数字量级。\n6. 输出必须是合法 JSON，字符串内换行用 \\n 转义，不要 markdown 代码块。';
   }
 
   function pastQaText(limit){
@@ -699,15 +700,15 @@
   }
 
   async function aiScoreAnswer(question, answer, no){
-    const last = no >= TOTAL_Q;
+    const last = no >= session.total;
     const prompt = '岗位：' + state.position + '（能力标签：' + (state.tags.join('、') || '综合素质') + '）\n'
-      + '题号：第 ' + no + ' / ' + TOTAL_Q + ' 题\n'
+      + '题号：第 ' + no + ' 题\n'
       + '题目：' + question + '\n'
       + '候选人回答（原文）：\n"""\n' + answer + '\n"""\n'
       + (session.records.length ? '\n此前问答：\n' + pastQaText(3) + '\n' : '')
-      + '\n请完成三件事：1) 按该岗位真实用人标准给本次回答打分；2) 逐条指出结构缺失与表达问题；3) '
+      + '\n请完成三件事：1) 按该岗位真实用人标准给本次回答打分，答非所问直接 0 分；2) 逐条指出结构缺失与表达问题；3) '
       + (last ? '本次为最后一题，next_question 必须返回空字符串。' : '基于本次回答的薄弱点设计下一道追问，或切换到尚未考察的关键维度。')
-      + '\n只输出 JSON：{"score":整数0-100,"category":"题型标签2-5字","comment":"客观点评120-180字，先指出做对的一点，再指出具体缺失","flaws":"不当之处80-140字，引用原话短语并说明为何在面试中失分","suggestions":"改进建议80-140字，给出可套用的表达结构","reference_answer":"参考回答180-260字，可直接照读，含真实做法、指标口径与数字量级","next_question":"下一题，不超过80字"}';
+      + '\n只输出 JSON：{"score":整数0-100,"category":"题型标签2-5字","brief":"40-60字即时反馈，一句亮点+一句最关键的硬伤，不展开","comment":"详细客观点评200-300字，先肯定做对的1-2点，再逐条指出具体缺失","flaws":"不当之处150-220字，引用原话短语，说明在真实面试中为何失分","suggestions":"改进建议150-220字，给出可套用的表达模板与示例句式","reference_answer":"参考回答280-400字，可直接照读，含真实做法、指标口径与数字量级","next_question":"下一题，不超过80字"}';
     const text = await callLLM(interviewerSystem(), [{ role: 'user', content: prompt }], { temperature: 0.4 });
     const j = parseJSON(text);
     if (!j || typeof j.score !== 'number') throw new Error('bad_json');
@@ -718,8 +719,8 @@
     const qa = session.records.map((r, i) => 'Q' + (i + 1) + '（' + r.category + '，' + r.score + ' 分）：' + r.question
       + '\nA' + (i + 1) + '：' + r.answer).join('\n\n');
     const prompt = '岗位：' + state.position + '\n候选人 ' + session.records.length + ' 道题的完整问答与单题评分如下：\n\n' + qa
-      + '\n\n请输出本次面试的综合评估 JSON（不要 markdown）：{"overall_score":整数,"ability_tags":["5-6个标签，正负都有"],"overall_summary":"① 综合基础判断：…\\n② 优势研判：…\\n③ 短板与风险：…\\n④ 适合的工作模式与团队风格：…\\n⑤ 整体定位判断：…（每段 90-140 字，必须引用具体题号或原话）","main_flaws":["3条，具体到题号与原话"],"main_suggestions":["3条，可执行且指明时间颗粒度"]}'
-      + '\n综合分需与单题得分整体一致，可在单题均分上下浮动 3 分；ability_tags 必须是有证据支撑的能力项，不要性格形容词堆砌。';
+      + '\n\n请输出本次面试的综合评估 JSON（不要 markdown）：{"overall_score":整数,"ability_tags":["6-8个标签，正负都有，必须是能力项"],"overall_summary":"① 综合基础判断：…\\n② 优势研判：…\\n③ 短板与风险：…\\n④ 适合的工作模式与团队风格：…\\n⑤ 整体定位判断：…（每段 150-200 字，必须引用具体题号与原话，说明证据与判断依据）","main_flaws":["3-4条，每条 80-120 字，具体到题号、原话与失分后果"],"main_suggestions":["3-4条，每条 80-120 字，可执行且指明时间颗粒度与验收标准"]}'
+      + '\n综合分需与单题得分整体一致，可在单题均分上下浮动 3 分；能力标签必须能在逐题作答中找到证据，不要性格形容词堆砌；总结要像资深面试官的评估结论，能直接用于面试复盘。';
     const text = await callLLM(interviewerSystem(), [{ role: 'user', content: prompt }], { temperature: 0.4 });
     const j = parseJSON(text);
     if (!j || typeof j.overall_score !== 'number' || !j.overall_summary) throw new Error('bad_json');
@@ -770,7 +771,7 @@
     session.current = q;
     session.index += 1;
     session.busy = true; sendBtn.disabled = true;
-    chatProgress.textContent = '第 ' + session.index + ' / ' + TOTAL_Q + ' 题';
+    chatProgress.textContent = '第 ' + session.index + ' 题';
     const typing = pushTyping();
     setTimeout(() => {
       typing.remove();
@@ -792,6 +793,14 @@
     else if (s >= 70) comment = '方向没问题，但缺少量化结果，建议补上「做到了什么程度」。';
     else comment = '回答偏概括，建议按「背景—任务—行动—结果」展开，并给出一个具体例子。';
     return { score: s, comment: comment };
+  }
+
+  function isInvalidAnswer(text){
+    const t = String(text).replace(/\s/g, '');
+    if (t.length < 3) return true;
+    if (/^[\d.,!?;:'"()\[\]{}\-+*/=<>@#$%^&_~`\\|、。，！？；：""''（）【】《》…]+$/.test(String(text))) return true;
+    const q = String(session.current || '').replace(/\s/g, '');
+    return !!q && q === t;
   }
 
   async function sendAnswer(){
@@ -816,7 +825,7 @@
       const local = scoreAnswer(text, state.tags);
       fb = {
         score: local.score, category: '第 ' + no + ' 题', comment: local.comment,
-        flaws: '当前未取到模型点评（网络或服务异常），本条为离线基础评估。',
+        flaws: '当前未取到点评（网络或服务异常），本条为离线基础评估。',
         suggestions: '按「背景—目标—我的动作—量化结果—复盘」五段重写这条回答。',
         reference_answer: '参考要点：先交代场景与目标，再说明你的关键判断与取舍依据，最后给出可验证的结果和一句复盘。',
         next_question: ''
@@ -824,25 +833,31 @@
     }
 
     const score = Math.max(0, Math.min(100, Math.round(Number(fb.score) || 0)));
-    session.scores.push(score);
+    if (isInvalidAnswer(text) && score > 0){
+      fb.brief = '回答与题目无关，未构成有效作答，按 0 分计。';
+      fb.comment = '该回答未回应题目要求（内容为无关信息或仅为数字、符号），按 0 分计。面试中这类回答会被直接判定为未作答，无法进入评分区间。';
+      fb.flaws = '答案与题目不构成问答关系，没有任何与岗位相关的背景、动作或结果信息，无法评估能力。';
+      fb.score = 0;
+    }
+    const finalScore = Math.max(0, Math.min(100, Math.round(Number(fb.score) || 0)));
+    session.scores.push(finalScore);
     session.records.push({
       category: String(fb.category || ('第 ' + no + ' 题')).slice(0, 8),
-      question: qNow, answer: text, score: score,
+      question: qNow, answer: text, score: finalScore,
       comment: String(fb.comment || ''), flaws: String(fb.flaws || ''),
       suggestions: String(fb.suggestions || ''), reference_answer: String(fb.reference_answer || '')
     });
 
-    pushMsg('ai', '<span class="q-tag">第 ' + no + ' 题 · 即时反馈</span><br>'
-      + nl2br(escHtml(String(fb.comment || '已记录本轮回答。')))
-      + '<div class="fb"><b>' + score + '</b> 分 · 豆包大模型评分</div>'
-      + (fb.suggestions ? '<div style="margin-top:8px;font-size:12px;line-height:1.7;color:#64748B">改进要点：' + escHtml(String(fb.suggestions)) + '</div>' : ''));
+    const brief = String(fb.brief || fb.comment || '已记录本轮回答。').replace(/\s+/g, ' ').trim().slice(0, 90);
+    pushMsg('ai', '<span class="q-tag">第 ' + no + ' 题 · 即时反馈</span><br>' + nl2br(escHtml(brief))
+      + '<div class="fb"><b>' + finalScore + '</b> 分 · 本轮评分</div>');
     fit();
 
-    if (session.records.length >= TOTAL_Q){ await finish(); return; }
+    if (session.records.length >= session.total){ await finish(); return; }
     let next = String(fb.next_question || '').trim();
     if (!next){
       const fallbackQs = buildQuestions(state.position, state.tags);
-      next = fallbackQs[Math.min(session.index, fallbackQs.length - 1)];
+      next = fallbackQs[session.index % fallbackQs.length];
     }
     session.busy = false;
     askNext(next);
@@ -876,8 +891,8 @@
       + '<div>题量<b>' + session.scores.length + '</b></div>'
       + '<div>低于 ' + threshold + ' 分<b>' + lastReport.low + '</b></div></div>'
       + '<p>' + (overall
-        ? '豆包大模型已根据你本轮 ' + session.records.length + ' 题的真实作答，生成逐题复盘、不当之处、改进建议与参考回答，可在右侧「分析报告」查看完整评估。'
-        : '逐题点评已生成；综合评估暂时未取到模型结果，报告页会用结构化规则补全。')
+        ? '已根据你本轮 ' + session.records.length + ' 题的真实作答生成逐题复盘、不当之处、改进建议与参考回答，可在右侧「分析报告」查看完整评估。'
+        : '逐题点评已生成；综合评估暂时未生成，报告页会用结构化规则补全。')
       + '</p><div id="go-report" style="margin-top:14px;display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:12px;background:#0F172A;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">查看完整分析报告 →</div>';
     chatBody.appendChild(card);
     const go = document.getElementById('go-report');
@@ -894,12 +909,12 @@
     document.getElementById('chat-title').textContent = state.position + ' · ' + (MODE_NAME[state.mode] || '模拟面试');
     chatBody.innerHTML = '';
     answerEl.value = ''; answerEl.disabled = true;
-    answerEl.placeholder = 'AI 面试官正在准备第一题…';
+    answerEl.placeholder = '正在准备第一题…';
     sendBtn.disabled = true;
     session.index = 0; session.current = ''; session.scores = []; session.records = []; session.busy = true;
-    chatProgress.textContent = '第 0 / ' + TOTAL_Q + ' 题';
-    pushMsg('ai', '你好，我是拟晤 AI 面试官，接下来围绕「' + escHtml(state.position) + '」进行 '
-      + TOTAL_Q + ' 轮提问，回答完会给出逐题评分与完整分析报告。可以边想边答，不用一次写完。');
+    session.total = pickTotal();
+    chatProgress.textContent = '第 0 题';
+    pushMsg('ai', '你好，我是你的面试官。接下来围绕「' + escHtml(state.position) + '」开始本场面试，按你的真实经历回答即可，越具体越好。');
     fit();
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -923,7 +938,7 @@
   }
 
   function careerSystem(){
-    return '你是一位有 12 年经验的职业规划导师，服务过 800+ 应届生与转行者，熟悉互联网、消费、金融、设计等行业的岗位地图与用人标准。你的任务是通过 ' + CAREER_TOTAL + ' 轮对话判断对方的专业背景、真实经历、工作偏好与明确排斥的方向，最终给出可执行的岗位推荐。\n规则：\n1. 每轮只问 1 个问题，最多 2 句话，必须基于对方上一轮回答中的具体信息追问（追问细节、结果、感受或取舍），禁止连续问同类型问题。\n2. 语气专业、平等，不吹捧、不空泛鼓励，像真实的咨询顾问。\n3. 只输出你要说的话，不要解释、不要 markdown、不要加引号。';
+    return '你是一位有 12 年经验的职业规划导师，服务过 800+ 应届生与转行者，熟悉互联网、消费、金融、设计等行业的岗位地图与用人标准。你的任务是通过对话判断对方的专业背景、真实经历、工作偏好与明确排斥的方向，最终给出可执行的岗位推荐。\n规则：\n1. 每轮只问 1 个问题，最多 2 句话，必须基于对方上一轮回答中的具体信息追问（追问细节、结果、感受或取舍），禁止连续问同类型问题。\n2. 信息足够时自然收尾，不要提前透露对话轮数。\n3. 语气专业、平等，不吹捧、不空泛鼓励，像真实的咨询顾问。\n4. 只输出你要说的话，不要解释、不要 markdown、不要加引号。';
   }
 
   function openCareer(){
@@ -936,11 +951,11 @@
     document.getElementById('chat-title').textContent = 'AI 职业导师 · 职业探索';
     chatBody.innerHTML = '';
     answerEl.value = ''; answerEl.disabled = true;
-    answerEl.placeholder = 'AI 导师正在准备第一个问题…';
+    answerEl.placeholder = '正在准备第一个问题…';
     sendBtn.disabled = true;
     careerSession.round = 0; careerSession.history = [];
     session.busy = true; session.scores = []; session.records = [];
-    chatProgress.textContent = '对话 1 / ' + CAREER_TOTAL;
+    chatProgress.textContent = '对话 1';
     fit();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     startCareer();
@@ -952,11 +967,11 @@
     try {
       q = await callLLM(careerSystem(), [{
         role: 'user',
-        content: '对话开始。请先用一句话说明你的角色和流程（' + CAREER_TOTAL + ' 轮对话后给出岗位匹配报告），紧接着提出第 1 个问题：了解对方的专业/年级，以及平时真正投入时间做过的事。总共不超过 90 字。'
+        content: '对话开始。请先用一句话说明你的角色和流程（对话结束后给出岗位匹配报告），紧接着提出第 1 个问题：了解对方的专业/年级，以及平时真正投入时间做过的事。总共不超过 90 字。'
       }], { temperature: 0.7 });
     } catch (e){ q = null; }
     typing.remove();
-    if (!q) q = '你好，我是你的 AI 职业导师。接下来用 ' + CAREER_TOTAL + ' 轮对话了解你的背景与偏好，最后给出岗位匹配报告。先说说你目前在学什么专业，或者平时最喜欢捣鼓些什么？';
+    if (!q) q = '你好，我是你的职业规划导师。我会先了解你的背景与偏好，再给出岗位匹配报告。先说说你目前在学什么专业，或者平时最喜欢捣鼓些什么？';
     careerSession.history.push({ role: 'assistant', content: q });
     pushMsg('ai', nl2br(escHtml(q)));
     session.busy = false;
@@ -978,7 +993,7 @@
     try {
       q = await callLLM(careerSystem(), careerSession.history.concat([{
         role: 'user',
-        content: '（系统指令，不要复述）这是第 ' + careerSession.round + ' / ' + CAREER_TOTAL + ' 轮回答之后。请基于上面的回答提出下一个问题，只能输出问题本身，不超过 60 字。'
+        content: '（系统指令，不要复述）这是第 ' + careerSession.round + ' 轮回答之后。请基于上面的回答提出下一个问题，只能输出问题本身，不超过 60 字。'
       }]), { temperature: 0.7 });
     } catch (e){ q = null; }
     typing.remove();
@@ -992,7 +1007,7 @@
     }
     careerSession.history.push({ role: 'assistant', content: q });
     pushMsg('ai', nl2br(escHtml(q)));
-    chatProgress.textContent = '对话 ' + Math.min(careerSession.round + 1, CAREER_TOTAL) + ' / ' + CAREER_TOTAL;
+    chatProgress.textContent = '对话 ' + (careerSession.round + 1);
     session.busy = false;
     answerEl.disabled = false;
     sendBtn.disabled = !answerEl.value.trim();
@@ -1020,7 +1035,7 @@
   }
 
   async function finishCareer(){
-    chatProgress.textContent = '已完成 ' + CAREER_TOTAL + ' 轮对话 · 生成匹配报告';
+    chatProgress.textContent = '对话已结束 · 生成匹配报告';
     session.busy = true; sendBtn.disabled = true; answerEl.disabled = true;
     const typing = pushTyping();
     let rep = null;
